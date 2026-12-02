@@ -78,3 +78,13 @@ warnings and stair check. Not modelled yet: the garage slab drop, vanity basins 
 The inspector's room proportion check (D4) must also allow 1:1.62 for every room; that inspector ships with the
 vault package. Two templates exist so far (the two-story default and the gallery ranch); the two-story
 plans come out at about 2,300 to 2,450 sf, a little over the 2,150 sf median they aim for.
+
+## The new app (`app/studio.html`, built to `dist/cw3-plan-studio.html`)
+
+`dist/cw3-plan-studio.html` is one file that runs the design engine in the browser. Double-click it, or open it in
+Chrome, Edge or Firefox; it needs no server, no install and no internet. Pick the house (two-story or ranch), the
+options (fireplace, genkan, engawa, tatami sizing) and site north, then press **Generate plans**. It shows the best
+passing plans with their scores, the plan drawing, every design preference and code gate, and buttons to save the
+drawing (SVG), the cw3-plan/2 data and the BIM Studio script.
+
+Rebuild it after any engine change with `node scripts/build_app.mjs`. The old app, `index.html`, is untouched.
