@@ -5,7 +5,7 @@
 import { buildProgram } from './program.mjs';
 import { buildAdjacency } from './adjacency.mjs';
 import { layout, sampleParams } from './templates/gallery-ranch.mjs';
-import { buildOpenings } from './openings.mjs';
+import { buildOpenings, laundrySpec } from './openings.mjs';
 import { placeFixtures } from './furnish.mjs';
 import { buildGraph } from './graph.mjs';
 import { designReview } from './review.mjs';
@@ -28,6 +28,7 @@ export function buildPlan(model, params) {
   const specs = Object.fromEntries(program.rooms.map((s) => [s.name, s]));
   const rooms = lay.rooms.map((r) => ({ ...(specs[r.name] || { type: 'room', zone: 'private', habitable: false }), name: r.name, rect: r.rect }));
   const plan = buildOpenings(rooms, adjacency, { doorEnd: lay.params.doorEnd });
+  laundrySpec(rooms, plan);
   const fixtures = placeFixtures(rooms, plan);
   const graph = buildGraph(rooms, plan);
   const review = designReview({ program, adjacency, rooms, plan, fixtures, graph });

@@ -3,10 +3,10 @@
 // report (FR), DESIGN-NOTES 2026-12-01 (DN), the VLM review checklist gate IDs the inspector uses
 // (D4, D6, D11, A4, A12, A14), Chris's spec of 2026-12-02 (SPEC), and the IRC where it applies.
 
-import { area, minDim, aspect, overlaps, width, depth } from './geometry.mjs';
+import { area, minDim, aspect, overlaps, width, depth, rect } from './geometry.mjs';
 import { shortest, neighbors } from './graph.mjs';
-import { HEAD, RETURN, runDepth } from './openings.mjs';
-import { checkObjects } from './furnish.mjs';
+import { HEAD, RETURN, runDepth, SLIDER_OPEN } from './openings.mjs';
+import { checkObjects, egressStrip } from './furnish.mjs';
 
 const FR = 'fundamentals report 2026-10-16';
 const DN = 'DESIGN-NOTES 2026-12-01';
@@ -22,6 +22,7 @@ export const LIMITS = {
   egressSill: 44 / 12,     // IRC R310.2.2
   egressClear: 5.7,        // IRC R310.2.1, net clear sf
   daylight: 0.08,          // glazing at least 8 percent of floor area (IRC R303.1)
+  ventilation: 0.04,       // openable at least 4 percent of floor area (IRC R303.1)
   daylightDepth: 2 * HEAD, // a window wall lights about twice the head height into a room (FR)
   circulationShare: 0.15,  // FR 2: circulation about 10 to 15 percent
 };
@@ -170,9 +171,21 @@ export function designReview(ctx) {
     const okDepth = lit.some((x) => x <= LIMITS.daylightDepth + 1e-6) || walls >= 2;
     add('daylight-depth', `${r.name} is lit within twice the window head height`, okDepth,
       lit.length ? `deepest reach ${Math.min(...lit).toFixed(1)} ft from a window wall, windows on ${walls} wall(s)` : 'no window', FR);
+    // Ventilation: openable glass at least 4 percent of the floor (IRC R303.1). The exception for a
+    // whole-house mechanical system is not relied on.
+    const openable = wins.reduce((s, w) => s + w.w * (w.head - w.sill) * (w.open ?? 0.45), 0) + plan.doors.filter((d) => d.kind === 'slider' && d.rooms.includes(r.name)).reduce((s, d) => s + d.w * HEAD * SLIDER_OPEN, 0);
+    const needOpen = LIMITS.ventilation * area(r.rect);
+    add('ventilation', `${r.name} openable glass is at least 4 percent of its floor`, openable >= needOpen - 1e-6, `${openable.toFixed(1)} sf opens, needs ${needOpen.toFixed(1)}`, 'IRC R303.1 (2023 ORSC)');
     if (BEDS.has(r.type)) {
       const eg = wins.find((w) => w.sill <= LIMITS.egressSill + 1e-6 && (w.w - 4 / 12) * (w.head - w.sill - 4 / 12) >= LIMITS.egressClear && w.w * 12 >= 20 && (w.head - w.sill) * 12 >= 24);
-      add('egress', `${r.name} has an egress window`, eg, eg ? `${(eg.w * 12).toFixed(0)} in wide, sill ${(eg.sill * 12).toFixed(0)} in` : 'none', 'IRC R310');
+      add('egress', `${r.name} has an egress window`, eg, eg ? `${(eg.w * 12).toFixed(0)} in wide, sill ${(eg.sill * 12).toFixed(0)} in, ${((eg.w - 4 / 12) * (eg.head - eg.sill - 4 / 12)).toFixed(1)} sf net clear` : 'none', 'IRC R310.2 (2023 ORSC)');
+      if (eg) {
+        // It opens to the yard: an exterior wall not shared with the garage or covered by a porch roof.
+        const opensOut = eg.run.exterior !== false && !rooms.some((q) => q.zone === 'garage' && sharesLine(q.rect, eg));
+        add('egress-yard', `${r.name} egress window opens directly to the yard`, opensOut, opensOut ? 'exterior wall' : 'opens toward the garage', 'IRC R310.1 (2023 ORSC)');
+        const blockers = (fixtures.fixtures || []).filter((o) => o.rect && o.room === r.name && overlaps(o.rect, egressStrip(eg, r.rect)));
+        add('egress-clear', `${r.name}: nothing stands in front of the egress window`, !blockers.length, blockers.length ? blockers.map((o) => o.kind).join(', ') : '36 in clear in front of it', 'Chris 2026-12-02; IRC R310 intent');
+      }
     }
   }
   for (const w of plan.windows) {
@@ -180,8 +193,21 @@ export function designReview(ctx) {
     const wet = (byName[w.room]?.type === 'bath' || byName[w.room]?.type === 'pbath') && w.sill < 5;
     if ((near || wet) && !w.tempered) add('tempered', `${w.room} window is safety glass`, false, near ? 'within 24 in of a door' : 'in a wet area', 'IRC R308.4; v3.2 plan_fixes');
   }
+  // Glazed doors are safety glass (IRC R308.4.1).
+  for (const d of plan.doors.filter((q) => q.kind === 'slider')) add('tempered', `${d.rooms[0]} patio door is safety glass`, d.tempered !== false, 'glazed door', 'IRC R308.4.1 (2023 ORSC)');
+  // Baths: 3 sf of glass with half of it openable, or an exhaust fan (IRC R303.3). Every bath also
+  // gets an exhaust fan vented outside (CHOSEN; 50 cfm intermittent per IRC M1505.4.4).
+  for (const r of rooms.filter((q) => q.type === 'bath' || q.type === 'pbath')) {
+    const wins = plan.windows.filter((w) => w.room === r.name);
+    const glass = wins.reduce((s, w) => s + w.w * (w.head - w.sill), 0);
+    const op = wins.reduce((s, w) => s + w.w * (w.head - w.sill) * (w.open ?? 0.45), 0);
+    const fan = (plan.fans || []).some((f) => f.room === r.name);
+    add('bath-vent', `${r.name} is ventilated: 3 sf of glass with 1.5 sf openable, or an exhaust fan`, (glass >= 3 && op >= 1.5) || fan, `${glass.toFixed(1)} sf glass, ${op.toFixed(1)} sf opens${fan ? '; exhaust fan 50 cfm to outside' : ''}`, 'IRC R303.3, M1505.4.4 (2023 ORSC)');
+  }
   for (const p of plan.problems.filter((q) => !q.link)) add(p.code, p.detail, false, p.detail, SPEC);
 
   const failures = checks.filter((c) => !c.ok);
   return { pass: failures.length === 0, checks, failures, flags, heated };
 }
+
+const sharesLine = (g, w) => (w.seg.axis === 'h' ? Math.abs(g.y0 - w.seg.at) < 1e-6 || Math.abs(g.y1 - w.seg.at) < 1e-6 : Math.abs(g.x0 - w.seg.at) < 1e-6 || Math.abs(g.x1 - w.seg.at) < 1e-6) && (w.seg.axis === 'h' ? g.x0 < w.c && g.x1 > w.c : g.y0 < w.c && g.y1 > w.c);

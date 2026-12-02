@@ -143,12 +143,12 @@ export function buildOpenings(rooms, adjacency, options = {}) {
   }
 
   // Exterior doors.
-  const extDoor = (roomName, side, w, kind, swingInto) => {
+  const extDoor = (roomName, side, w, kind, swingInto, prefer = 'middle') => {
     const runs = (runsByRoom[roomName] || []).filter((q) => q.side === side).sort((u, v) => (v.to - v.from) - (u.to - u.from));
     const run = runs[0];
     if (!run) return null;
     const seg = { axis: run.axis, at: run.at, from: run.from, to: run.to, len: run.to - run.from };
-    const cands = centersAlong(seg, w, kind === 'garage' ? 1 : RETURN, 'middle');
+    const cands = centersAlong(seg, w, kind === 'garage' ? 1 : RETURN, prefer);
     if (!cands.length) return null;
     for (const c of cands) {
       const d = { kind, rooms: [roomName, 'outside'], seg, c, w, swingInto, exterior: true };
@@ -164,29 +164,42 @@ export function buildOpenings(rooms, adjacency, options = {}) {
   };
   if (!extDoor('Entry', 'front', 3, 'door', 'Entry')) problems.push({ code: 'front-door', detail: 'The entry has no front wall for a 36 in front door.' });
   const living = byName.Living;
-  if (living && !extDoor('Living', 'back', width(living.rect) >= 14 ? 8 : 6, 'slider', null)) {
+  // The patio slider sits toward the dining room, so the far end of the living room keeps a solid
+  // TV wall with the seating in front of it and the walk to the patio passes behind the seating.
+  const dining = byName.Dining;
+  const towardDining = dining && (dining.rect.x0 + dining.rect.x1) / 2 < (living?.rect.x0 + living?.rect.x1) / 2 ? 'lo' : 'hi';
+  if (living && !extDoor('Living', 'back', width(living.rect) >= 14 ? 8 : 6, 'slider', null, dining ? towardDining : 'middle')) {
     problems.push({ code: 'rear-door', detail: 'The living room has no back wall for a door to the patio.' });
   }
   if (byName.Garage && !extDoor('Garage', 'front', 16, 'garage', null)) problems.push({ code: 'garage-door', detail: 'The garage has no front wall wide enough for a 16 ft overhead door.' });
 
   // Windows.
-  const windows = placeWindows(rooms, runsByRoom, doors);
+  const repairs = [];
+  const windows = placeWindows(rooms, runsByRoom, doors, repairs);
 
-  return { walls, doors, opens, windows, zones: takenZones, runsByRoom, problems };
+  // Patio sliders are glazed doors: safety glass (IRC R308.4.1).
+  for (const d of doors) if (d.kind === 'slider') d.tempered = true;
+  // Every bath gets an exhaust fan ducted outside, 50 cfm intermittent (IRC M1505.4.4; CHOSEN even
+  // where the window alone would meet R303.3).
+  const fans = rooms.filter((r) => r.type === 'bath' || r.type === 'pbath' || r.type === 'laundry').map((r) => ({ room: r.name, cfm: 50, to: 'outside' }));
+  return { walls, doors, opens, windows, zones: takenZones, runsByRoom, problems, fans, repairs };
 }
 
-const WINDOW = {
-  egress: { w: 3, sill: 2, head: HEAD },   // bedroom egress casement
-  std: { w: 3, sill: 3, head: HEAD },
-  wide: { w: 4, sill: 3, head: HEAD },
-  sink: { w: 4, sill: 3.5, head: HEAD },
-  bath: { w: 2.5, sill: 4.5, head: HEAD },
+// open: the share of the glass that opens for ventilation (IRC R303.1). Casements and awnings open
+// nearly their whole sash; a two-panel slider opens one panel (CHOSEN typical frame allowances).
+export const WINDOW = {
+  egress: { w: 3, sill: 2, head: HEAD, op: 'casement', open: 0.85 },   // bedroom egress casement
+  std: { w: 3, sill: 3, head: HEAD, op: 'casement', open: 0.85 },
+  wide: { w: 4, sill: 3, head: HEAD, op: 'slider', open: 0.45 },
+  sink: { w: 4, sill: 3.5, head: HEAD, op: 'slider', open: 0.45 },
+  bath: { w: 2.5, sill: 4.5, head: HEAD, op: 'awning', open: 0.85 },
 };
+export const SLIDER_OPEN = 0.45; // a patio slider opens one of its two panels
 
 /** Floor depth a window wall daylights, measured into the room. */
 export const runDepth = (run, r) => (run.axis === 'h' ? depth(r) : width(r));
 
-function placeWindows(rooms, runsByRoom, doors) {
+function placeWindows(rooms, runsByRoom, doors, repairs = []) {
   const out = [];
   const doorSpans = (run) => doors
     .filter((d) => d.seg.axis === run.axis && Math.abs(d.seg.at - run.at) < 1e-6)
@@ -205,7 +218,7 @@ function placeWindows(rooms, runsByRoom, doors) {
     for (const c of cands) {
       const span = [c - spec.w / 2, c + spec.w / 2];
       if (busy.some(([a, b]) => span[0] < b + 0.5 && a - 0.5 < span[1])) continue;
-      const win = { kind: 'window', room: room.name, run, seg: { ...run, len: run.to - run.from }, c, w: spec.w, sill: spec.sill, head: spec.head, type: kind };
+      const win = { kind: 'window', room: room.name, run, seg: { ...run, len: run.to - run.from }, c, w: spec.w, sill: spec.sill, head: spec.head, type: kind, op: spec.op, open: spec.open };
       win.tempered = temperedNeeded(win, doors, room);
       used.set(run, [...(used.get(run) || []), span]);
       out.push(win);
@@ -237,6 +250,17 @@ function placeWindows(rooms, runsByRoom, doors) {
         if (!runs.some((q) => tryPlace(room, q, 'std'))) break;
       }
     }
+    // Code repair: when the sliders leave too little openable glass for IRC R303.1 (4 percent of
+    // the floor), change them to casements, which open almost their whole sash.
+    const mine = out.filter((w) => w.room === room.name);
+    const opens = () => mine.reduce((s, w) => s + w.w * (w.head - w.sill) * w.open, 0)
+      + doors.filter((d) => d.kind === 'slider' && d.rooms.includes(room.name)).reduce((s, d) => s + d.w * HEAD * SLIDER_OPEN, 0);
+    for (const w of mine) {
+      if (opens() >= 0.04 * area(r) - 1e-6) break;
+      if (w.op !== 'slider') continue;
+      w.op = 'casement'; w.open = WINDOW.std.open;
+      repairs.push({ what: `${room.name} ${w.type} window changed from a slider to a casement pair`, why: 'openable glass under 4 percent of the floor', code: 'IRC R303.1 (2023 ORSC)' });
+    }
   }
   return out;
 }
@@ -254,4 +278,19 @@ function temperedNeeded(win, doors, room) {
     if (gap <= 2) return true;
   }
   return false;
+}
+
+/**
+ * Laundry sound treatment (Chris, 2026-12-02, statistical preference): the laundry's interior walls
+ * get two layers of gypsum and cavity insulation, and its doors are solid core. Walls between the
+ * house and the garage keep their fire separation whatever this adds.
+ */
+export function laundrySpec(rooms, plan) {
+  const laundry = rooms.filter((r) => r.type === 'laundry').map((r) => r.name);
+  for (const w of plan.walls) {
+    if (!w.exterior && w.rooms.some((n) => laundry.includes(n))) w.assembly = 'sound: double 5/8 in gypsum, cavity insulation';
+  }
+  for (const d of plan.doors) {
+    if (d.kind === 'door' && d.rooms.some((n) => laundry.includes(n))) d.core = 'solid';
+  }
 }

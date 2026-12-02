@@ -19,7 +19,7 @@ export function toCw3Plan2(p, { label = '' } = {}) {
       const r = p.rooms.find((q) => q.name === (d.swingInto || d.rooms[0])).rect;
       const s = d.seg.axis === 'h' ? (r.y0 >= d.seg.at - 1e-6 ? 1 : -1) : (r.x0 >= d.seg.at - 1e-6 ? 1 : -1);
       const hinge = d.hingeAt === 'lo' ? d.c - d.w / 2 : d.c + d.w / 2;
-      openings.push({ ...base, height: HEAD, hingePoint: P(d.seg.axis, d.seg.at, hinge), swingDirection: d.seg.axis === 'h' ? [0, s] : [s, 0] });
+      openings.push({ ...base, height: HEAD, hingePoint: P(d.seg.axis, d.seg.at, hinge), swingDirection: d.seg.axis === 'h' ? [0, s] : [s, 0], ...(d.core ? { core: d.core } : {}) });
     } else {
       openings.push({ ...base, height: d.kind === 'garage' ? 7.5 : HEAD });
     }
@@ -42,7 +42,7 @@ export function toCw3Plan2(p, { label = '' } = {}) {
     program: { heatedSqft: Math.round(house.reduce((s, r) => s + area(r.rect), 0)), stories: 1, beds: p.program.beds, baths: 2, layout: label || p.template, garageCars: 2 },
     levels: [{
       name: 'Main floor', elevation: 0, wallHeight: 9,
-      walls: p.plan.walls.map((w) => ({ id: w.id, start: P(w.axis, w.at, w.from), end: P(w.axis, w.at, w.to), thickness: w.thickness, exterior: w.exterior, garage: w.garage })),
+      walls: p.plan.walls.map((w) => ({ id: w.id, start: P(w.axis, w.at, w.from), end: P(w.axis, w.at, w.to), thickness: w.thickness, exterior: w.exterior, garage: w.garage, ...(w.assembly ? { assembly: w.assembly } : {}) })),
       openings,
       porches,
       rooms: p.rooms.map((r) => ({ name: r.name, type: r.type, area: Math.round(area(r.rect) * 10) / 10, boundary: corners(r.rect).map(([x, y]) => [R4(x), R4(y)]) })),

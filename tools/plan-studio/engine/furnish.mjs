@@ -52,6 +52,8 @@ export const OBJECTS = {
   dresser: { len: 4, deep: IN(20), cat: 'furniture', tall: true, zone: { depth: 3, exclusive: false, why: 'drawers and dressing, 36 in (FR 2)' } },
   dresser6: { len: 5, deep: IN(20), cat: 'furniture', tall: true, zone: { depth: 3, exclusive: false, why: 'drawers and dressing, 36 in (FR 2)' } },
   sofa: { len: IN(83), deep: IN(37), cat: 'furniture', zone: { depth: 5, exclusive: true, path: false, why: 'coffee table at 18 in and seating group, 5 ft (FR 2; depth CHOSEN)' } },
+  // Living focal point (Chris 2026-12-02): a 65 in TV over a 60 in media console on a solid wall.
+  tv: { len: 5, deep: 1.5, cat: 'furniture', focal: true, zone: { depth: 0, exclusive: false, why: 'the viewing space in front is the sofa\'s' } },
   desk: { len: 5, deep: 2.5, cat: 'furniture', zone: { depth: 3, exclusive: true, path: false, why: 'desk chair, 36 in (CHOSEN)' } },
   rod: { deep: 2, cat: 'casework', zone: { depth: 2, exclusive: false, why: 'closet rod 24 in deep, 24 in to reach (FR 2 wardrobe module; reach CHOSEN)' } },
   shelves: { deep: IN(16), cat: 'casework', zone: { depth: 2.5, exclusive: false, why: 'pantry shelves, 30 in to reach (CHOSEN)' } },
@@ -70,7 +72,7 @@ const ROOM_OBJECTS = {
   storage: ['airHandler'],
   bed: ['queenBed', 'dresser'],
   primary: ['kingBed', 'dresser6'],
-  living: ['sofa'],
+  living: ['tv', 'sofa'],
   dining: ['table6'],
   office: ['desk'],
   wic: ['rod'],
@@ -147,6 +149,13 @@ function makeFree(room, kind, x0, y0, rotate) {
 /** Door swing and approach areas, room by room. */
 const doorAreas = (plan, room) => plan.zones.filter((z) => z.room === room);
 
+/** The floor kept clear in front of an egress window: 36 in deep across its width (CHOSEN). */
+export function egressStrip(w, r) {
+  const d = 3; const lo = w.c - w.w / 2; const hi = w.c + w.w / 2;
+  if (w.seg.axis === 'h') return Math.abs(w.seg.at - r.y0) < 1e-6 ? rect(lo, r.y0, hi, r.y0 + d) : rect(lo, r.y1 - d, hi, r.y1);
+  return Math.abs(w.seg.at - r.x0) < 1e-6 ? rect(r.x0, lo, r.x0 + d, hi) : rect(r.x1 - d, lo, r.x1, hi);
+}
+
 /** Why an object cannot go where it is, against the room and the objects already placed; null if it fits. */
 export function clashOf(o, room, plan, placed) {
   if (!within(o.rect, room.rect)) return `the ${o.kind} sticks out of ${room.name}`;
@@ -162,6 +171,11 @@ export function clashOf(o, room, plan, placed) {
       if (!o.run || !onLine(w.seg, o.run)) continue;
       if (w.c + w.w / 2 > o.s + 1e-6 && w.c - w.w / 2 < o.s + o.len - 1e-6) return `the ${o.kind} sits across a window`;
     }
+  }
+  // Nothing stands in the 36 in in front of a bedroom's egress window (Chris 2026-12-02).
+  for (const w of plan.windows) {
+    if (w.room !== room.name || w.type !== 'egress') continue;
+    if (overlaps(egressStrip(w, room.rect), o.rect)) return `the ${o.kind} blocks the egress window`;
   }
   for (const p of placed) {
     if (overlaps(p.rect, o.rect)) return `the ${o.kind} hits the ${p.kind}`;
@@ -270,14 +284,19 @@ export function pathProblems(room, plan, objs) {
   const bodies = objs.map((o) => o.rect);
   const blocking = [...bodies, ...objs.flatMap((o) => o.zones.filter((z) => z.path === false).map((z) => z.rect))];
   const pts = entries(room, plan, PATH.through);
+  // A bedroom's egress window must be reachable on the same 36 in path as its doors (Chris 2026-12-02).
+  for (const w of plan.windows.filter((q) => q.room === room.name && q.type === 'egress')) {
+    const st = egressStrip(w, room.rect);
+    pts.push([[(st.x0 + st.x1) / 2, (st.y0 + st.y1) / 2]]);
+  }
   if (pts.length >= 2) {
     const g = grid(room, blocking, PATH.through);
     const free = pts.map((grp) => grp.map((p) => g.near(p)).filter((k) => k >= 0));
-    if (free.some((ks) => !ks.length)) out.push(`a doorway into ${room.name} is blocked`);
+    if (free.some((ks) => !ks.length)) out.push(`a doorway or the egress window of ${room.name} is blocked`);
     else {
       const seen = g.flood(free[0][0]);
       // every other doorway must be reached; for a wide opening, any point along it will do
-      if (free.some((ks) => !ks.some((k) => seen[k]))) out.push(`no 36 in path joins every doorway of ${room.name}`);
+      if (free.some((ks) => !ks.some((k) => seen[k]))) out.push(`no 36 in path joins every doorway${room.type === 'bed' || room.type === 'primary' ? ' and the egress window' : ''} of ${room.name}`);
       else if (free[0].length > 1) { /* first group fine */ }
     }
   }
@@ -357,12 +376,68 @@ function laundryCandidates(room, runs) {
 }
 
 /** Depth-first search for a room's objects, with a cap on the work done. */
+// TV wall and seating (Chris and the coordinator, 2026-12-02). A solid stretch of wall at least 8 ft
+// with no door or window behind the TV; seating faces it with its center 8 to 12 ft from the wall,
+// about 1.5 to 2.5 times a 65 in screen's diagonal (CHOSEN from common viewing guides); no path runs
+// between the seating and the TV. Glare from a window facing the screen is a review flag.
+export const TV = { solidWall: 8, view: [8, 12], diag: 65 };
+
+export function tvCandidates(room, runs) {
+  const spec = OBJECTS.tv; const out = [];
+  for (const run of runs) {
+    if (run.to - run.from < TV.solidWall - 1e-6 || run.wins.length) continue;
+    const mid = (run.from + run.to) / 2;
+    for (const off of [0, -0.5, 0.5, -1, 1]) {
+      const s = mid - spec.len / 2 + off;
+      if (s < run.from || s + spec.len > run.to) continue;
+      // The floor in front of the console is the viewing space the sofa claims, so the TV keeps no zone of its own.
+      const o = makeObject(room, 'tv', run, s, spec.len); o.zones = [];
+      out.push({ o, rank: Math.abs(off) - (run.to - run.from) * 0.01 });
+    }
+  }
+  return out.sort((p, q) => p.rank - q.rank).map((c) => c.o);
+}
+
+/** A sofa floating or against a wall, facing the TV squarely, its center 8 to 12 ft from the TV wall. */
+export function sofaFacing(room, tv) {
+  const spec = OBJECTS.sofa; const out = [];
+  const [fx, fy] = tv.facing; const R = room.rect;
+  const wall = tv.run.at; const front = (tv.run.axis === 'h' ? (fy > 0 ? tv.rect.y1 : tv.rect.y0) : (fx > 0 ? tv.rect.x1 : tv.rect.x0));
+  const tc = tv.run.axis === 'h' ? (tv.rect.x0 + tv.rect.x1) / 2 : (tv.rect.y0 + tv.rect.y1) / 2;
+  const sgn = tv.run.axis === 'h' ? fy : fx;
+  for (let D = TV.view[0]; D <= TV.view[1] + 1e-9; D += 0.5) {
+    for (const off of [0, -0.5, 0.5, -1, 1]) {
+      const c = wall + sgn * D; // sofa center line
+      const a0 = c - spec.deep / 2; const a1 = c + spec.deep / 2;
+      const t0 = tc + off - spec.len / 2; const t1 = t0 + spec.len;
+      const body = tv.run.axis === 'h' ? rect(t0, a0, t1, a1) : rect(a0, t0, a1, t1);
+      const near = sgn > 0 ? a0 : a1; // the sofa's front edge, toward the TV
+      const v0 = front;
+      const view = tv.run.axis === 'h' ? rect(t0, Math.min(v0, near), t1, Math.max(v0, near)) : rect(Math.min(v0, near), t0, Math.max(v0, near), t1);
+      if (Math.abs(near - v0) < 2) continue;
+      const o = { room: room.name, kind: 'sofa', cat: spec.cat, rect: body, margin: null, run: null, tall: false, facing: [-fx, -fy],
+        zones: [{ kind: 'view', rect: view, exclusive: true, path: false }], view: D, faces: 'tv' };
+      void R;
+      out.push({ o, rank: Math.abs(D - 9) + Math.abs(off) * 0.5 });
+    }
+  }
+  return out.sort((p, q) => p.rank - q.rank).map((c) => c.o);
+}
+
 const PICK_FROM = 12; // bath layouts compared for toilet privacy (CHOSEN)
 
 function furnishRoom(room, list, plan, runs, pick = null) {
   // With pick, up to PICK_FROM complete layouts are found and the one pick rates highest is kept.
   const sols = [];
-  const options = list.map((k) => (k === 'laundry' ? laundryCandidates(room, runs) : candidates(room, k, runs, plan).map((o) => [o])));
+  // The TV goes only where a solid wall allows it; the sofa then faces it. Without a TV wall the sofa
+  // goes on a wall as before and the room is flagged for having no focal point.
+  const hasTv = list.includes('tv') && tvCandidates(room, runs).length > 0;
+  const options = list.filter((k) => k !== 'tv' || hasTv).map((k) => {
+    if (k === 'laundry') return laundryCandidates(room, runs);
+    if (k === 'tv') return tvCandidates(room, runs).map((o) => [o]);
+    if (k === 'sofa' && hasTv) return (placed) => sofaFacing(room, placed.find((o) => o.kind === 'tv')).map((o) => [o]);
+    return candidates(room, k, runs, plan).map((o) => [o]);
+  });
   let budget = 40000; // 4000 ran out in 10.5 by 12 primary baths that do have a layout
   let why = null;
   const placed = [];
@@ -379,7 +454,7 @@ function furnishRoom(room, list, plan, runs, pick = null) {
       return sols.length >= PICK_FROM;
     }
     let tried = 0;
-    for (const group of options[i]) {
+    for (const group of (typeof options[i] === 'function' ? options[i](placed) : options[i])) {
       if (--budget < 0) return false;
       const mine = [];
       let bad = null;
@@ -877,6 +952,30 @@ export function checkObjects(rooms, plan, fixtures) {
     const from = pv.doors.map((x) => `${Math.round(x.exposure * 100)}% of views from ${x.from} reach it`).join('; ') || 'no door to screen';
     flag('bath-privacy', `${t.room}: the toilet is screened from the doorway by the open door`, !pv.direct, `${pv.direct ? 'in direct view through the open door' : 'screened'}; ${from}`, 'Chris 2026-12-02 (privacy preference)');
   }
+  // Gathering rooms (Chris 2026-12-02): one clear focal point, a TV, a fireplace or a TV above a
+  // fireplace, with the seating facing it, like Wright's central hearth.
+  for (const r of rooms.filter((q) => q.type === 'living')) {
+    const list = byRoom[r.name] || [];
+    const focal = list.filter((o) => o.kind === 'tv' || o.kind === 'fireplace');
+    const seat = list.find((o) => o.kind === 'sofa');
+    flag('focal-point', `${r.name} has one focal point and the seating faces it`, focal.length && seat && seat.faces, focal.length ? `${focal.map((o) => o.kind).join(' and ')}; seating ${seat && seat.faces ? 'faces it' : 'does not face it'}` : 'no solid wall for a TV and no fireplace', 'Chris 2026-12-02 (focal point)');
+    for (const tv of focal.filter((o) => o.kind === 'tv')) {
+      const runs = wallRuns(r, plan).filter((u) => u.axis === tv.run.axis && Math.abs(u.at - tv.run.at) < 1e-6 && u.from <= tv.s + 1e-6 && u.to >= tv.s + tv.len - 1e-6);
+      const run = runs[0];
+      add('tv-wall', `${r.name}: the TV is on a solid wall at least 8 ft long with no door or window behind it`, run && run.to - run.from >= TV.solidWall - 1e-6 && !run.wins.length, run ? `${(run.to - run.from).toFixed(1)} ft of wall, ${run.wins.length} windows` : 'not on a wall', 'Chris 2026-12-02');
+      if (seat && seat.view != null) {
+        flag('tv-distance', `${r.name}: seating 8 to 12 ft from the TV (1.5 to 2.5 times a 65 in screen)`, seat.view >= TV.view[0] - 1e-6 && seat.view <= TV.view[1] + 1e-6, `${seat.view.toFixed(1)} ft from the TV wall to the middle of the sofa`, 'viewing guides, CHOSEN 65 in screen');
+      }
+      // Glare: a window on the wall the screen faces throws its reflection onto the screen.
+      const opp = plan.windows.filter((w) => w.room === r.name && w.seg.axis === tv.run.axis && Math.abs(w.seg.at - tv.run.at) > 1e-6);
+      flag('tv-glare', `${r.name}: no window faces the TV screen`, !opp.length, opp.length ? `${opp.length} window${opp.length > 1 ? 's' : ''} on the wall opposite the TV` : 'windows are to the side', 'Chris 2026-12-02 (glare)');
+      // Never a TV in a firebox or its opening or clearances; above the mantel is fine.
+      for (const fp of list.filter((o) => o.kind === 'fireplace')) {
+        const inFire = tv.mount !== 'above-fireplace' && (overlaps(tv.rect, fp.rect) || fp.zones.some((z) => overlaps(tv.rect, z.rect)));
+        add('tv-fireplace', `${r.name}: the TV is never in the fireplace, its opening or its hearth clearance`, !inFire, inFire ? 'the TV sits in the fireplace' : 'clear', 'Chris 2026-12-02');
+      }
+    }
+  }
   // Plumbing code clearances in every bath: hard gates.
   for (const r of rooms.filter((q) => q.type === 'bath' || q.type === 'pbath')) {
     for (const c of plumbingChecks(r, byRoom[r.name] || [])) add('plumbing-code', c.label, c.ok, c.detail, c.source);
@@ -911,6 +1010,16 @@ export function checkObjects(rooms, plan, fixtures) {
       flush();
     }
     add('landing', 'Landing counter beside the sink, range and fridge', landOk, 'sink 36 and 18 in, range 12 and 15 in, fridge 15 in, 12 in more where two meet', 'FR 4 (NKBA)');
+    // Work aisles: 42 in between facing counters and appliances (NKBA one-cook aisle, FR 4).
+    let aisle = Infinity;
+    for (const p of ko) for (const q of ko) {
+      if (p === q || !p.run || !q.run || p.run.axis !== q.run.axis || p.run.side === q.run.side) continue;
+      const [a0, a1, b0, b1] = p.run.axis === 'h' ? [p.rect.x0, p.rect.x1, q.rect.x0, q.rect.x1] : [p.rect.y0, p.rect.y1, q.rect.y0, q.rect.y1];
+      if (Math.min(a1, b1) - Math.max(a0, b0) <= 1e-6) continue;
+      const gap = p.run.axis === 'h' ? Math.max(q.rect.y0 - p.rect.y1, p.rect.y0 - q.rect.y1) : Math.max(q.rect.x0 - p.rect.x1, p.rect.x0 - q.rect.x1);
+      if (gap > 0) aisle = Math.min(aisle, gap);
+    }
+    add('kitchen-aisle', 'Kitchen work aisles at least 42 in', aisle >= KITCHEN.aisle - 1e-6, aisle === Infinity ? 'one wall, no facing counters' : `${Math.round(aisle * 12)} in`, 'FR 4 (NKBA); Chris 2026-12-02');
     const sink = ko.find((o) => o.kind === 'sink'); const dw = ko.find((o) => o.kind === 'dishwasher');
     const gap = sink && dw && sink.run.at === dw.run.at && sink.run.axis === dw.run.axis ? Math.max(dw.s - (sink.s + sink.len), sink.s - (dw.s + dw.len), 0) : Infinity;
     add('dishwasher', 'Dishwasher within 36 in of the sink', gap <= KITCHEN.dwToSink, gap === Infinity ? 'not on the sink run' : `${(gap * 12).toFixed(0)} in`, 'FR 4 (NKBA)');
@@ -919,6 +1028,14 @@ export function checkObjects(rooms, plan, fixtures) {
   for (const d of objs.filter((o) => o.kind === 'dryer' || o.kind === 'stack')) {
     const v = d.vent || { ok: false, route: 'not checked', length: Infinity };
     add('dryer-vent', `${d.room} dryer vents outside within 35 ft`, v.ok, `${v.route}, ${Number.isFinite(v.length) ? v.length.toFixed(1) + ' ft developed' : 'no route'}`, 'IRC M1502.4.5.1');
+  }
+  // Laundry place (Chris 2026-12-02, statistical preference: NAHB 2025 puts it on the first floor
+  // in 70 percent of new homes, garage or basement 1 percent or less): inside the heated house, in
+  // the utility zone off the garage entry or the kitchen. A garage laundry would need freeze
+  // protection; this template never puts one there.
+  for (const l of rooms.filter((r) => r.type === 'laundry')) {
+    const util = rooms.filter((r) => ['mudroom', 'kitchen', 'entry', 'pantry'].includes(r.type) && touches(r.rect, l.rect)).map((r) => r.name);
+    flag('laundry-place', `${l.name} is on the main floor in the utility zone off the garage entry or kitchen`, l.zone !== 'garage' && util.length, util.length ? `next to ${util.join(', ')}` : 'not next to the mudroom or kitchen', 'NAHB 2025 laundry locations; Chris 2026-12-02');
   }
   // Laundry next to a bedroom is a noise problem (FR 3): no shared wall.
   for (const l of rooms.filter((r) => r.type === 'laundry')) {
