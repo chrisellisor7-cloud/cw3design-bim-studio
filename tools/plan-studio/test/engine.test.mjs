@@ -179,11 +179,14 @@ test('foundations: agreement score, conflict list, two entries and the primary-b
   assert.ok(off.rows.every((r) => !r.agree.includes('feng shui') || r.agree.length > 1));
 });
 
-test('no bathroom opens onto the entry and no toilet is in view of the open front door (Chris 2026-12-02)', () => {
+test('front-door bath preference: no bath off the entry, no toilet in view of the open front door (Chris 2026-12-02)', () => {
   for (const template of ['two-story', 'gallery-ranch']) {
     const res = generateOptions(createHouseModel({ template }), { count: 1, tries: 60, seed: 1 });
     const p = res.options[0];
-    const ids = p.review.checks.filter((c) => c.id === 'bath-entry' || c.id === 'toilet-front-view');
+    const ids = p.review.prefs.filter((c) => c.id === 'bath-entry' || c.id === 'toilet-front-view');
+    // A guideline, not a hard rule: never among the failures, always scored.
+    assert.ok(!p.review.checks.some((c) => c.id === 'bath-entry' || c.id === 'toilet-front-view'), 'kept out of the hard gates');
+    assert.ok('frontDoorBath' in p.score.parts.sightParts, `${template}: scored in sightlines`);
     assert.ok(ids.some((c) => c.id === 'toilet-front-view'), `${template}: the front door view is checked`);
     assert.ok(ids.every((c) => c.ok), `${template}: ${ids.filter((c) => !c.ok).map((c) => c.detail).join('; ')}`);
     const powder = p.plan.doors.find((d) => d.rooms.includes('Powder'));

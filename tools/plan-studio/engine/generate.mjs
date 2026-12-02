@@ -96,7 +96,7 @@ export function buildPlan(model, params) {
   out.sight = sight;
   out.light = light;
   out.agreement = agreement({ rooms, plan, fixtures, sight, graph }, model.layers);
-  out.score = scorePlan({ meal, rush, sight, light, heated: review.heated, rooms, fixtures: fixtures.fixtures, agreement: out.agreement });
+  out.score = scorePlan({ meal, rush, sight, light, heated: review.heated, rooms, fixtures: fixtures.fixtures, agreement: out.agreement, prefs: review.prefs });
   return out;
 }
 

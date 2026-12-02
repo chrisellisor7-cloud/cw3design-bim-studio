@@ -36,6 +36,10 @@ export function designReview(ctx) {
   const lv = (x) => x?.level ?? 0;
   const checks = [];
   const add = (id, rule, ok, detail, source) => checks.push({ id, rule, ok: !!ok, detail, source });
+  // Chris's design guidelines (2026-12-02): "suggestions and guidelines, not hard rules unless I say otherwise".
+  // A preference is reported and scored, never a reason to reject a plan. Building codes stay hard.
+  const prefs = [];
+  const pref = (id, rule, ok, detail, source) => prefs.push({ id, rule, ok: !!ok, detail, source, preference: true });
   const byName = Object.fromEntries(rooms.map((r) => [r.name, r]));
   const house = rooms.filter((r) => r.zone !== 'garage');
   // The open stairwell upstairs is not counted again: the stair is counted once, on the main floor.
@@ -133,11 +137,11 @@ export function designReview(ctx) {
   const CHRIS_FD = 'Chris 2026-12-02: no bathroom as you walk in, no toilet in view of the front door';
   for (const b of house.filter((r) => r.type === 'bath' || r.type === 'pbath')) {
     const onEntry = plan.doors.filter((d) => !d.exterior && d.rooms.includes(b.name) && d.rooms.some((n) => byName[n]?.name === 'Entry' || byName[n]?.type === 'entry'));
-    add('bath-entry', `${b.name} does not open onto the entry`, !onEntry.length, onEntry.length ? 'its door opens onto the entry' : 'opens off a hall or another room', CHRIS_FD);
+    pref('bath-entry', `${b.name} does not open onto the entry`, !onEntry.length, onEntry.length ? 'its door opens onto the entry' : 'opens off a hall or another room', CHRIS_FD);
   }
   if (front) {
     const seen = toiletsSeenFromFront(front, rooms, plan, fixtures.fixtures || []);
-    add('toilet-front-view', 'No toilet can be seen from outside the open front door', !seen.length, seen.length ? `toilet in ${seen.join(', ')} is in view` : 'every toilet is out of view with all doors open', CHRIS_FD);
+    pref('toilet-front-view', 'No toilet can be seen from outside the open front door', !seen.length, seen.length ? `toilet in ${seen.join(', ')} is in view` : 'every toilet is out of view with all doors open', CHRIS_FD);
   }
   const garIn = plan.doors.find((d) => d.rooms.includes('Garage') && d.rooms.includes('Mudroom'));
   const sideIn = ext.find((d) => d.kind === 'door' && d.rooms[0] === 'Mudroom');
@@ -245,7 +249,8 @@ export function designReview(ctx) {
   }
 
   const failures = checks.filter((c) => !c.ok);
-  return { pass: failures.length === 0, checks, failures, flags, heated };
+  for (const q of prefs) if (!q.ok) flags.push({ id: q.id, rule: q.rule, detail: q.detail, source: q.source, preference: true });
+  return { pass: failures.length === 0, checks, failures, flags, prefs, heated };
 }
 
 const sharesLine = (g, w) => (w.seg.axis === 'h' ? Math.abs(g.y0 - w.seg.at) < 1e-6 || Math.abs(g.y1 - w.seg.at) < 1e-6 : Math.abs(g.x0 - w.seg.at) < 1e-6 || Math.abs(g.x1 - w.seg.at) < 1e-6) && (w.seg.axis === 'h' ? g.x0 < w.c && g.x1 > w.c : g.y0 < w.c && g.y1 > w.c);

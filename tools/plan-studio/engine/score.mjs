@@ -20,7 +20,7 @@ export function proportionFit(r) {
 
 const band = (x, good, bad) => (x == null ? 0 : x <= good ? 1 : x >= bad ? 0 : 1 - (x - good) / (bad - good));
 
-export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtures = [], agreement = null }) {
+export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtures = [], agreement = null, prefs = [] }) {
   const walkParts = {
     hotCarry: band(meal.hotCarry, 15, 30),
     grocery: band(meal.grocery, 25, 45),
@@ -39,14 +39,19 @@ export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtur
   // Toilet privacy through the open bath door (Chris, 2026-12-02): weighted heavily, counted twice.
   const toilets = fixtures.filter((f) => f.kind === 'toilet' && f.privacy);
   if (toilets.length) sightParts.bathPrivacy = Math.min(...toilets.map((t) => (t.privacy.direct ? 0 : t.privacy.score)));
-  const sightW = { entryView: 1, kitchenWatch: 1, entryPrivacy: 1, bathPrivacy: 2 };
+  // Chris's front-door preferences: a bath opening onto the entry, or a toilet seen through the open
+  // front door, is a guideline miss. Weighted three times so such plans rank well below the rest.
+  const fd = prefs.filter((q) => q.id === 'bath-entry' || q.id === 'toilet-front-view');
+  if (fd.length) sightParts.frontDoorBath = fd.every((q) => q.ok) ? 1 : 0;
+  const sightW = { entryView: 1, kitchenWatch: 1, entryPrivacy: 1, bathPrivacy: 2, frontDoorBath: 3 };
   const sightlines = 100 * Object.entries(sightParts).reduce((s, [k, v]) => s + v * (sightW[k] || 1), 0) / Object.keys(sightParts).reduce((s, k) => s + (sightW[k] || 1), 0);
   const daylight = 100 * avg(Object.values(light).map((d) => Math.min(1, d.df / d.target)));
   const propParts = Object.fromEntries(rooms.filter((r) => HABITABLE_TYPES.has(r.type)).map((r) => [r.name, proportionFit(aspect(r.rect))]));
   const proportion = 100 * avg(Object.values(propParts));
   const agree = agreement ? agreement.score : 50;
   const total = WEIGHTS.walks * walks + WEIGHTS.sightlines * sightlines + WEIGHTS.daylight * daylight + WEIGHTS.proportion * proportion + WEIGHTS.agreement * agree;
-  return { total, walks, sightlines, daylight, proportion, agreement: agree, parts: { walkParts, sightParts, propParts, agreement: agreement?.rows || [] } };
+  const prefMisses = prefs.filter((q) => !q.ok).map((q) => q.id);
+  return { total, prefMisses, walks, sightlines, daylight, proportion, agreement: agree, parts: { walkParts, sightParts, propParts, agreement: agreement?.rows || [] } };
 }
 
 const avg = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
