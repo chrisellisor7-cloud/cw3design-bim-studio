@@ -646,6 +646,23 @@ Not yet, for walls: framing elevations;
 picking or tagging a single member; sheathing; span checks; connectors; a plate's splices placed by hand; and at non-square corners and joins of three walls the framed length falls back to the
 layer's shorter edge, which may leave a gap or an overlap between two framed walls' members.
 
+#### Truss layout
+
+`truss_layout` lays out pre-engineered trusses for a roof as a truss maker's layout sheet shows them, for pricing and
+drawings, never as a truss design (`trusses.rs`, `commands/trusses.rs`; tests in `trusses_tests.rs`). It is worked out from
+the roof each time and never stored. The roof is a rectangle drawn by footprint (its eaves, `overhang` past the wall line the trusses
+bear on), one pitch all round, each end square to the ridge a hip or a gable; an L-shaped house is laid out a rectangular
+wing at a time, each wing a roof of its own, and the command names the other roofs on its level that run into it, since
+valley framing there is the truss maker's. The ridge runs the long way, or between the gable ends. Rows of trusses stand
+`spacing` apart (609.6, 24", unless told) across the span: a gable end truss (GE) on a gable end's wall line; at a hip end a
+hip girder (G) where the ridge ends, half the span in, and its hip set: end jacks square to the end wall from it to the hip
+line, in rows from the ridge's line out; side jacks square to each side wall from it to the hip line, in rows back from the
+girder; and a hip jack (HJ) along each hip from the corner to the ridge's end. Common trusses (T) fill the rows between, from
+the first girder or gable end; the last gap is what is left. Jacks shorter than 150 mm in plan are left out. Marks group
+trusses of one kind and one run in plan to the sixteenth of an inch, J1 the shortest. Drawn, each truss is a detail line in
+the plan of the roof's level (or `view`) over its overhang, its mark a text note at its middle turned along it, and a note
+under the layout lists the marks with their counts and runs in the project's units.
+
 ### Timber wall framing
 
 `timber_framing` is the older read-only query, kept as it was; `frame` (above) is the feature.

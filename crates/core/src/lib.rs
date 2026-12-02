@@ -320,6 +320,9 @@ mod titleblock_logos_tests;
 mod titleblock_tests;
 pub mod triad;
 pub mod triangulation;
+pub mod trusses;
+#[cfg(test)]
+mod trusses_tests;
 pub mod underlay;
 #[cfg(test)]
 mod underlay_tests;

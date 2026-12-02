@@ -45,6 +45,7 @@ mod carrier;
 mod catalogue;
 mod quantities;
 mod rebar_detail;
+mod trusses;
 mod work_plane;
 mod writer;
 
@@ -1394,6 +1395,27 @@ other_files(
         roof,
     )
     .menu("Architecture > Roof"),
+    edit(
+        "truss_layout",
+        ui_msg!("Truss Layout"),
+        &[],
+        "{roof: id|GUID, spacing?: mm (609.6, 24\"), view?, draw?: true} a planning layout of pre-engineered trusses for a \
+         rectangular roof drawn by footprint, one pitch all round, each end a hip or a gable, as a truss maker's layout \
+         sheet shows one: common trusses (T) `spacing` apart across the span, a hip girder (G) where the ridge ends at a \
+         hip end, half the span in from it, with its hip set (end and side jacks, J, from the walls to the hip line, and \
+         a hip jack, HJ, along each hip), and a gable end truss (GE) on a gable end's wall line. Each mark is one truss: \
+         jacks of one length share theirs, J1 the shortest. Returns the `span` (wall line to wall line) and `length` \
+         along the ridge, `pitch` (as 6/12), `overhang`, `ridge`, `marks` [{mark, kind, count, length (its run in plan \
+         from its bearing wall, mm), shown (in the project's units)}] and `trusses` [{mark, kind, line: [[x,y],[x,y]], \
+         its plan line from its outer end over the overhang}], and `warnings` naming other roofs on its level that run \
+         into it (valley framing there is the truss maker's). Unless `draw` is false, it draws the layout in `view` (the \
+         plan of the roof's level unless given): a detail line for each truss, its mark on it, and the list of marks \
+         below the roof, returned as `drawn` {lines, notes}; run again, it draws again. It is a layout to price and draw \
+         from, never a truss design: the truss maker's engineer sizes the members, plies and plates. An L-shaped or other \
+         roof is laid out a rectangular wing at a time, each a roof of its own",
+        trusses::truss_layout,
+    )
+    .menu("Architecture > Truss Layout"),
     edit(
         "dormer",
         ui_msg!("Dormer"),
