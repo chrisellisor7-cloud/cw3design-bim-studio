@@ -10,7 +10,7 @@ Cw3Design BIM Studio project. The plan shows one floor only ("Main Floor Plan"),
 | `plan-9333.bimc` | The project, built from `house.txt` |
 | `plan-9333.ifc` | The same model as IFC4 |
 | `plan-view.png` | Level 1 plan at 1:50 on screen, feet and inches |
-| `3d-exterior.png`, `3d-cutaway.png` | 3D from the south-west with the roof, and from the south-east without it |
+| `3d-exterior.png`, `3d-exterior-ne.png`, `3d-cutaway.png` | 3D from the south-west and north-east with the roof, and from the south-east without it |
 
 Rebuild:
 
@@ -32,8 +32,10 @@ bimcraft-cli run --script house.txt --save plan-9333.bimc --save plan-9333.ifc
 
 ## Assumed, because the plan doesn't say
 
-- Wall heights everywhere (only the hall's 11'-5" and the kitchen's 11'-2" are printed), and a flat roof at the
-  wall tops over the house, the patio and the covered area. The plan marks vaulted ceilings, which are not modelled.
+- Wall heights everywhere (only the hall's 11'-5" and the kitchen's 11'-2" are printed).
+- The roof: one hip roof at 6:12 with 2'-0" overhangs, bearing on the wall tops, over the house, the patio and the
+  covered area. The plan gives no pitch or elevations. Two small jogs (the garage's front corner and the step by the
+  entry) are squared off in the roof outline so its planes meet cleanly. The plan's vaulted ceilings are not modelled.
 - Window heights and sills, and door heights (6'-8" inside, 8'-0" for the entry, sliders and the 4080).
 - Bifold closet doors are drawn as double doors. Skylights, the outdoor kitchen, the planter, cabinets and
   fixtures are not modelled.

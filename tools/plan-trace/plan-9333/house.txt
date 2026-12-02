@@ -122,8 +122,8 @@ column {"at": [10947, 21717], "type": "Post 6x6", "height": 3480}
 column {"at": [19177, 21717], "type": "Post 6x6", "height": 3480}
 column {"at": [23952, 21717], "type": "Post 6x6", "height": 3480}
 column {"at": [10947, 5486], "type": "Post 6x6", "height": 3480}
-# One flat roof at the top of the walls over the house, the patio and the covered area.
-roof {"boundary": [[0, 0], [8280, 0], [8280, 2413], [8992, 2413], [8992, 7442], [10947, 7442], [10947, 5004], [24054, 5004], [24054, 21819], [4648, 21819], [4648, 22631], [0, 22631]], "slope": 0, "overhang": 0, "level": "Level 1", "offset": 3480}
+# One hip roof at 6:12 (the plan gives no pitch) with 2 ft overhangs, bearing on the walls, over the house, the patio and the covered area.
+roof {"boundary": [[0, 0], [8992, 0], [8992, 5004], [10947, 5004], [24054, 5004], [24054, 22631], [0, 22631]], "slope": 26.565, "overhang": 610, "level": "Level 1", "offset": 3480}
 # Overall dimensions.
 dimension {"refs": [[0, 10998], [24054, 10998]], "at": [10719, -2438]}
 dimension {"refs": [[1346, 22631], [1346, 0]], "at": [-2438, 11582]}

@@ -25,6 +25,8 @@ def ft(feet, inches=0):
 
 WALL_H = ft(11, 5)  # "11'-5" WALL HT." printed in the hall
 
+import math
+
 out = []
 
 
@@ -187,12 +189,13 @@ cmd("type", category="column", name="Post 6x6", width=ft(0, 6), depth=ft(0, 6))
 for x, y in [(271, 44), (463, 44), (775, 44), (956, 44), (463, 658)]:
     cmd("column", at=pt(x, y), type="Post 6x6", height=WALL_H)
 
-note("One flat roof at the top of the walls over the house, the patio and the covered area.")
+note("One hip roof at 6:12 (the plan gives no pitch) with 2 ft overhangs, bearing on the walls, "
+     "over the house, the patio and the covered area.")
+PITCH_DEG = round(math.degrees(math.atan(6 / 12)), 3)  # 6:12
 roof_img = [
-    (49, 9), (225, 9), (225, 40), (960, 40), (960, 677), (463, 677), (463, 584), (389, 584), (389, 775),
-    (362, 775), (362, 866), (49, 866),
+    (49, 9), (960, 9), (960, 677), (463, 677), (389, 677), (389, 866), (49, 866),
 ]
-cmd("roof", boundary=[pt(x, y) for x, y in reversed(roof_img)], slope=0, overhang=0, level="Level 1", offset=WALL_H)
+cmd("roof", boundary=[pt(x, y) for x, y in reversed(roof_img)], slope=PITCH_DEG, overhang=ft(2), level="Level 1", offset=WALL_H)
 
 note("Overall dimensions.")
 cmd("dimension", refs=[pt(49, 450), pt(960, 450)], at=[pt(0, 0)[0] + ft(39, 5), -ft(8)])
