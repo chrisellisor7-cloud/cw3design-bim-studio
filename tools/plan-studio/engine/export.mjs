@@ -59,7 +59,8 @@ function levelOf(p, f, { elevation }) {
       const hinge = d.hingeAt === 'lo' ? d.c - d.w / 2 : d.c + d.w / 2;
       openings.push({ ...base, height: HEAD, hingePoint: P(d.seg.axis, d.seg.at, hinge), swingDirection: d.seg.axis === 'h' ? [0, s] : [s, 0], ...(d.core ? { core: d.core } : {}), ...(d.lite ? { lite: d.lite, tempered: true } : {}) });
     } else {
-      openings.push({ ...base, height: d.kind === 'garage' ? 7.5 : HEAD });
+      // A pocket door slides into the wall beside it: pocket gives the cavity's two ends on the wall.
+      openings.push({ ...base, height: d.kind === 'garage' ? 7.5 : HEAD, ...(d.pocket ? { pocket: [P(d.seg.axis, d.seg.at, d.pocket[0]), P(d.seg.axis, d.seg.at, d.pocket[1])] } : {}) });
     }
   }
   for (const win of plan.windows) {

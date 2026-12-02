@@ -81,7 +81,7 @@ export function toiletExposure(d, bath, other, toilet, rooms, hingeAt = d.hingeA
 
 /** The bath doors worth screening: every door into the bath except one from a closet behind it. */
 export function screenedDoors(bath, plan, byName) {
-  return plan.doors.filter((d) => d.kind === 'door' && d.rooms.includes(bath.name) && !d.exterior)
+  return plan.doors.filter((d) => (d.kind === 'door' || d.kind === 'pocket') && d.rooms.includes(bath.name) && !d.exterior)
     .filter((d) => { const o = byName[d.rooms.find((n) => n !== bath.name)]; return o && o.type !== 'wic'; });
 }
 

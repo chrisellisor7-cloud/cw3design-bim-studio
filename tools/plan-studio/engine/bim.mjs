@@ -128,8 +128,8 @@ function offsetLoop(pts, dists) {
 }
 
 // ---------- the parts of a house in BIMCraft terms ----------
-const OPERATION = { door: 'swing', slider: 'sliding', garage: 'sectional' };
-const DEFAULT_HEIGHT = { door: 6.833, slider: 6.833, garage: 7 };
+const OPERATION = { door: 'swing', slider: 'sliding', garage: 'sectional', pocket: 'sliding' };
+const DEFAULT_HEIGHT = { door: 6.833, slider: 6.833, garage: 7, pocket: 6.833 };
 
 // Families BIMCraft's library has, sized by type; the rest are boxes made here.
 const LIBRARY = {
@@ -232,7 +232,7 @@ export function bimScript(plan, { name } = {}) {
     const isDoor = o.kind !== 'window';
     const w = o.width, h = o.height || DEFAULT_HEIGHT[o.kind] || 6.833;
     let nm;
-    if (isDoor) nm = `${o.kind === 'garage' ? 'Garage door' : o.kind === 'slider' ? 'Sliding door' : 'Door'} ${fmtIn(w)} x ${fmtIn(h)}`;
+    if (isDoor) nm = `${o.kind === 'garage' ? 'Garage door' : o.kind === 'slider' ? 'Sliding door' : o.kind === 'pocket' ? 'Pocket door' : 'Door'} ${fmtIn(w)} x ${fmtIn(h)}`;
     else nm = `Window ${fmtIn(w)} x ${fmtIn(h)}, sill ${fmtIn(o.sill)}${o.tempered ? ', tempered' : ''}`;
     if (!openingTypes.has(nm)) {
       openingTypes.set(nm, isDoor

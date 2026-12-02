@@ -361,6 +361,14 @@ def draw_opening(d, img, L, w, o, door_tags, win_tags):
         for n, (s0, s1) in ((-0.07, (a0, (a0 + a1) / 2 + 0.15)), (0.07, ((a0 + a1) / 2 - 0.15, a1))):
             d.line([P(*pt(s0, n)), P(*pt(s1, n))], fill=INK, width=W(2))
         for n in (-t, t): d.line([P(*pt(a0, n)), P(*pt(a1, n))], fill=INK, width=W(0.8))
+    elif k == 'pocket':
+        # Pocket door: the leaf drawn half open, its hidden part dashed inside the wall cavity.
+        p0, p1 = (o['pocket'][0][0], o['pocket'][1][0]) if horiz else (o['pocket'][0][1], o['pocket'][1][1])
+        c0, c1 = min(p0, p1), max(p0, p1)
+        jamb = a0 if (c0 + c1) / 2 < (a0 + a1) / 2 else a1   # the jamb on the cavity side
+        mid = (a0 + a1) / 2
+        d.line([P(*pt(jamb, 0)), P(*pt(mid, 0))], fill=INK, width=W(2))   # leaf, half open
+        dashed(d, pt(c0, 0), pt(c1, 0), INK, W(1.2), 0.35, 0.2)          # leaf's cavity in the wall
     elif k == 'garage':
         d.line([P(*pt(a0, 0)), P(*pt(a1, 0))], fill=INK, width=W(1.4))
         depth = o.get('height', 7.0) + 0.5
@@ -580,7 +588,7 @@ def sheet_furniture(d, img, li, L, sheet_no, total_area, door_tags, win_tags):
     walls = {w['id']: w for w in L['walls']}
     for num, o in door_tags:
         w = walls.get(o['wall'], {}); ext = w.get('exterior') or w.get('garage')
-        typ = {'garage': 'OVERHEAD', 'slider': 'SLIDING GLASS'}.get(o['kind'], 'EXT. SWING' if ext else 'SWING')
+        typ = {'garage': 'OVERHEAD', 'slider': 'SLIDING GLASS', 'pocket': 'POCKET'}.get(o['kind'], 'EXT. SWING' if ext else 'SWING')
         if o['kind'] == 'door' and o.get('room') == 'Entry' and ext: typ = 'EXT. ENTRY'
         row([num, f"{ftin(o['width'])} x {ftin(o.get('height', 6.667))}", typ, o.get('room', '')], dw)
     y += 16 * SS

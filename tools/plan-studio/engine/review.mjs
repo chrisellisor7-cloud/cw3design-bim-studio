@@ -148,11 +148,13 @@ export function designReview(ctx) {
   add('service-door', 'The garage or a side door opens into the mudroom', garIn || sideIn, garIn ? 'garage door into the mudroom' : sideIn ? 'side door into the mudroom' : 'none', SPEC);
 
   // Doors: width, returns, swings.
-  for (const d of plan.doors.filter((q) => q.kind === 'door')) {
+  for (const d of plan.doors.filter((q) => q.kind === 'door' || q.kind === 'pocket')) {
     const closet = d.rooms.some((n) => byName[n]?.type === 'storage');
     if (!closet) add('door-width', `Door ${d.rooms.join(' to ')} is 36 in`, d.w >= LIMITS.doorMin - 1e-6, `${(d.w * 12).toFixed(0)} in`, `${FR} 8; ${DN}`);
     const wall = plan.walls.find((w) => lv(w) === lv(d) && w.axis === d.seg.axis && Math.abs(w.at - d.seg.at) < 1e-6 && w.from <= d.c - d.w / 2 + 1e-6 && w.to >= d.c + d.w / 2 - 1e-6);
-    const ret = wall ? Math.min(d.c - d.w / 2 - wall.from, wall.to - (d.c + d.w / 2)) : -1;
+    // A pocket door's returns are measured past its cavity.
+    const lo = Math.min(d.c - d.w / 2, ...(d.pocket || [])); const hi = Math.max(d.c + d.w / 2, ...(d.pocket || []));
+    const ret = wall && wall.from <= lo + 1e-6 && wall.to >= hi - 1e-6 ? Math.min(lo - wall.from, wall.to - hi) : -1;
     add('door-returns', `Door ${d.rooms.join(' to ')} has 4 in of wall each side`, wall && ret >= RETURN - 1e-6,
       wall ? `${(ret * 12).toFixed(1)} in` : 'not inside one wall', 'v3.2 plan_fixes door returns; ' + DN);
   }

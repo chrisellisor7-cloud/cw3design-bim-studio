@@ -69,6 +69,16 @@ export function planSVG(p, { scale = 12, title = '' } = {}) {
     const lo = d.c - d.w / 2; const hi = d.c + d.w / 2;
     const [a, b] = s.axis === 'h' ? [[lo, s.at], [hi, s.at]] : [[s.at, lo], [s.at, hi]];
     L.push(`<line x1="${sx(a[0])}" y1="${sy(a[1])}" x2="${sx(b[0])}" y2="${sy(b[1])}" stroke="#fff" stroke-width="${(0.55 * scale).toFixed(1)}"/>`);
+    if (d.kind === 'pocket' && d.pocket) {
+      // Pocket door: the leaf half out of its cavity, the cavity dashed inside the wall.
+      const pt = (t) => (s.axis === 'h' ? [t, s.at] : [s.at, t]);
+      const inLo = d.pocket[1] <= lo + 1e-6;
+      const [c0, c1] = [pt(d.pocket[0]), pt(d.pocket[1])];
+      const [l0, l1] = inLo ? [pt(lo - d.w / 2), pt(d.c)] : [pt(d.c), pt(hi + d.w / 2)];
+      L.push(`<line x1="${sx(c0[0])}" y1="${sy(c0[1])}" x2="${sx(c1[0])}" y2="${sy(c1[1])}" stroke="#777" stroke-width="1" stroke-dasharray="3 2"/>`);
+      L.push(`<line x1="${sx(l0[0])}" y1="${sy(l0[1])}" x2="${sx(l1[0])}" y2="${sy(l1[1])}" stroke="#333" stroke-width="2.2"/>`);
+      continue;
+    }
     if (d.kind !== 'door') {
       L.push(`<line x1="${sx(a[0])}" y1="${sy(a[1])}" x2="${sx(b[0])}" y2="${sy(b[1])}" stroke="#555" stroke-width="2" stroke-dasharray="4 3"/>`);
       continue;

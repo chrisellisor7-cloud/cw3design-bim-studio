@@ -297,3 +297,49 @@ test('fireplace option: a direct-vent fireplace on an outside wall, hearth clear
   const ex = out.levels[0].objects.find((o) => o.kind === 'fireplace');
   assert.equal(ex.fireplace.tvAbove, true);
 });
+
+import { pocketSpan } from '../engine/furnish.mjs';
+
+test('pocket doors: the cavity sits in the same inside wall, clear of the ends, other doors and windows (Chris 2026-12-02)', () => {
+  const seg = { axis: 'v', at: 10, from: 0, to: 12 };
+  const wall = { axis: 'v', at: 10, from: 0, to: 12, exterior: false };
+  const d = { seg, c: 6, w: 2.5, rooms: ['Bath', 'Bedroom'], kind: 'door' };
+  const plan = { walls: [wall], doors: [d], windows: [] };
+  assert.deepEqual(pocketSpan(d, 6, 'lo', plan), [2.25, 4.75]);
+  assert.deepEqual(pocketSpan(d, 6, 'hi', plan), [7.25, 9.75]);
+  // Too near the wall's end to leave a 4 in return.
+  assert.equal(pocketSpan(d, 2.6, 'lo', plan), null);
+  // Never in an outside wall.
+  assert.equal(pocketSpan(d, 6, 'lo', { ...plan, walls: [{ ...wall, exterior: true }] }), null);
+  // Another door's opening on the same wall line blocks that side only.
+  const other = { seg, c: 3, w: 2, rooms: ['Bedroom', 'Hall'], kind: 'door' };
+  const busy = { ...plan, doors: [d, other] };
+  assert.equal(pocketSpan(d, 6, 'lo', busy), null);
+  assert.deepEqual(pocketSpan(d, 6, 'hi', busy), [7.25, 9.75]);
+  // So does a window there.
+  assert.equal(pocketSpan(d, 6, 'hi', { ...plan, windows: [{ seg, c: 9, w: 2 }] }), null);
+});
+
+test('a pocket door exports its cavity, builds as a sliding door and draws in both copies', () => {
+  const res = generateOptions(createHouseModel(), { count: 1, tries: 60, seed: 3 });
+  const p = res.options[0];
+  const cand = p.plan.doors.filter((d) => !d.exterior && d.kind === 'door');
+  let d = null; let pk = null;
+  for (const x of cand) {
+    for (const side of ['lo', 'hi']) { pk = pocketSpan(x, x.c, side, p.plan); if (pk) { d = x; break; } }
+    if (d) break;
+  }
+  assert.ok(d, 'some inside door has room for a pocket');
+  Object.assign(d, { kind: 'pocket', swingInto: null, pocket: pk });
+  const op = toCw3Plan2(p).levels.flatMap((l) => l.openings).find((o) => o.pocket);
+  assert.ok(op && op.pocket.length === 2, 'export carries the cavity ends');
+  const ex = toCw3Plan2(p);
+  const { script } = bimScript(ex);
+  assert.match(script, /sliding/);
+  assert.match(planSVG(p), /stroke-dasharray="3 2"/);
+  if (CLI && existsSync(CLI)) {
+    const r = buildModel(ex, join(mkdtempSync(join(tmpdir(), 'bim-')), 'pk'), { cli: CLI, renders: false });
+    assert.ok(r.ok, r.error);
+    assert.deepEqual(r.warnings, []);
+  }
+});

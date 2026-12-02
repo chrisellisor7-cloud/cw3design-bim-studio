@@ -113,7 +113,9 @@ export function wallRuns(room, plan) {
   for (const e of edges(room.rect)) {
     const cuts = [];
     for (const o of plan.opens) if ([o.a, o.b].includes(room.name) && onLine(o.seg, e)) cuts.push(o.gap);
-    for (const d of plan.doors) if (d.rooms.includes(room.name) && onLine(d.seg, e)) cuts.push([d.c - d.w / 2, d.c + d.w / 2]);
+    for (const d of plan.doors) if (d.rooms.includes(room.name) && onLine(d.seg, e)) cuts.push(d.pocket ? [Math.min(d.pocket[0], d.c - d.w / 2), Math.max(d.pocket[1], d.c + d.w / 2)] : [d.c - d.w / 2, d.c + d.w / 2]);
+    // Nothing hangs on, or is plumbed into, the wall that holds a pocket door's cavity, on either side.
+    for (const d of plan.doors) if (d.pocket && !d.rooms.includes(room.name) && onLine(d.seg, e)) cuts.push(d.pocket);
     for (const [from, to] of subtractIntervals(e.from, e.to, cuts)) {
       const ext = (plan.runsByRoom[room.name] || []).some((q) => onLine(q, e) && q.from < to - 1e-6 && from < q.to - 1e-6);
       const wins = plan.windows.filter((w) => w.room === room.name && onLine(w.seg, e)).map((w) => [w.c - w.w / 2, w.c + w.w / 2]);
@@ -959,6 +961,29 @@ function placeBathDoors(rooms, plan) {
  * A new spot must clear every other door's swing and approach and the stair landings, and the room
  * on the other side must still furnish. Doors to the kitchen stay put. Returns the moves made.
  */
+const BATHS = new Set(['bath', 'pbath']);
+const POCKET_ROOMS = new Set(['bath', 'pbath', 'wic', 'storage', 'pantry', 'laundry']);
+
+/**
+ * The wall a pocket door slides into: its own width beside the opening, on the lo or hi side, inside
+ * the same wall with 4 in left at the end, and clear of every other door's opening or cavity and of
+ * every window on that wall line. null where it does not fit.
+ */
+export function pocketSpan(d, c, side, plan) {
+  const lo = c - d.w / 2; const hi = c + d.w / 2;
+  const pk = side === 'lo' ? [lo - d.w, lo] : [hi, hi + d.w];
+  const wall = plan.walls.find((w) => w.axis === d.seg.axis && Math.abs(w.at - d.seg.at) < 1e-6 && w.from <= Math.min(pk[0], lo) + 1e-6 && w.to >= Math.max(pk[1], hi) - 1e-6);
+  if (!wall || wall.exterior) return null;
+  if (Math.min(pk[0], lo) - wall.from < RETURN - 1e-6 || wall.to - Math.max(pk[1], hi) < RETURN - 1e-6) return null;
+  const busy = [
+    ...plan.doors.filter((x) => x !== d && x.seg.axis === d.seg.axis && Math.abs(x.seg.at - d.seg.at) < 1e-6).flatMap((x) => [[x.c - x.w / 2, x.c + x.w / 2], ...(x.pocket ? [x.pocket] : [])]),
+    ...plan.windows.filter((x) => x.seg.axis === d.seg.axis && Math.abs(x.seg.at - d.seg.at) < 1e-6).map((x) => [x.c - x.w / 2, x.c + x.w / 2]),
+  ];
+  const all = [Math.min(pk[0], lo), Math.max(pk[1], hi)];
+  if (busy.some(([a, b]) => a < all[1] - 1e-6 && b > all[0] + 1e-6)) return null;
+  return pk;
+}
+
 function repairDoors(rooms, plan) {
   const byName = Object.fromEntries(rooms.map((r) => [r.name, r]));
   const fits = (r) => !objectsFor(r) || r.type === 'kitchen' || furnishRoom(r, objectsFor(r), plan, wallRuns(r, plan)).ok;
@@ -972,7 +997,10 @@ function repairDoors(rooms, plan) {
       const isMine = (z) => mine.some((m) => m.room === z.room && m.kind === z.kind && m.rect.x0 === z.rect.x0 && m.rect.y0 === z.rect.y0 && m.rect.x1 === z.rect.x1 && m.rect.y1 === z.rect.y1);
       const others = plan.zones.filter((z) => !isMine(z));
       const c0 = d.c; const sw0 = d.swingInto;
-      const swings = [sw0, ...(room.half && sw0 === room.name ? [other.name] : [])];
+      // A bath may swing its door out into a bedroom or dressing room, never into a hall, where the
+      // open leaf would block the 36 in path; a half bath may swing out anywhere, as before.
+      const outOk = sw0 === room.name && (room.half || (BATHS.has(room.type) && !['hall', 'stair', 'entry'].includes(other.type)));
+      const swings = [sw0, ...(outOk ? [other.name] : [])];
       const cs = centersAlong(d.seg, d.w, RETURN).sort((p, q) => Math.abs(p - c0) - Math.abs(q - c0));
       let done = false;
       for (const sw of swings) {
@@ -986,7 +1014,30 @@ function repairDoors(rooms, plan) {
         }
         if (done) break;
       }
-      if (!done) { d.c = c0; d.swingInto = sw0; plan.zones = [...others, ...mine]; continue; }
+      // Last, a pocket door (Chris 2026-12-02: pocket or outswing doors on tight bath doorways) for a
+      // bath, closet, pantry or laundry: no swing at all, the leaf slides into a cavity in the wall
+      // beside the opening, which must lie in the same wall and clear every other opening.
+      if (!done && (POCKET_ROOMS.has(room.type) || POCKET_ROOMS.has(other.type))) {
+        for (const c of cs) {
+          for (const side of ['lo', 'hi']) {
+            const pk = pocketSpan(d, c, side, plan);
+            if (!pk) continue;
+            Object.assign(d, { c, kind: 'pocket', swingInto: null, pocket: pk });
+            const zs = doorZones(d, byName);
+            if (zs.some((z) => others.some((t) => t.room === z.room && overlaps(t.rect, z.rect)))) { Object.assign(d, { kind: 'door', swingInto: sw0, pocket: undefined }); continue; }
+            plan.zones = [...others, ...zs];
+            if (fits(room) && fits(other)) { done = true; break; }
+            Object.assign(d, { kind: 'door', swingInto: sw0, pocket: undefined });
+          }
+          if (done) break;
+        }
+      }
+      if (!done) { d.c = c0; d.swingInto = sw0; d.kind = 'door'; delete d.pocket; plan.zones = [...others, ...mine]; continue; }
+      if (d.kind === 'pocket') {
+        moves.push({ door: d.rooms.join(' to '), from: c0, to: d.c, swing: 'now a pocket door', reason: `the ${room.name} fixtures fit only with no door swing`, code: 'furniture fit (FR 2 clearances); Chris 2026-12-02 (pocket doors)' });
+        if (fits(room)) break;
+        continue;
+      }
       d.hingeAt = d.c - d.seg.from < d.seg.to - d.c ? 'lo' : 'hi';
       moves.push({ door: d.rooms.join(' to '), from: c0, to: d.c, ...(d.swingInto !== sw0 ? { swing: `now swings into ${d.swingInto}` } : {}), reason: `moved so the ${room.name} furniture fits clear of the door`, code: 'furniture fit (FR 2 clearances)' });
       if (fits(room)) break;
