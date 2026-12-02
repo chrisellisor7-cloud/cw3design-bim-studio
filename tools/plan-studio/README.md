@@ -46,6 +46,35 @@ CW3_INSPECTOR=/path/to/layout_checks.py node --test test/*.test.mjs   # also run
 python3 scripts/render_png.py out/option-1.cw3-plan2.json out/option-1.png
 ```
 
+### Building the plan in BIM Studio
+
+`bim.mjs` turns a cw3-plan/2 export into a BIM Studio (BIMCraft) command script and, given the `bimcraft-cli`
+binary, builds the model. Units go from feet to millimetres; the plan's x and y are BIM Studio's x and y.
+
+- Levels: the main floor, the upper floor at its elevation, the main roof and the roof.
+- Walls: exterior (wood siding, studs, gypsum), the garage separation wall and interior partitions, each in its own
+  wall type by thickness. Exterior walls under an upper floor run the full storey height.
+- Doors (swing, sliding and the sectional garage door) and casement windows, each sized as a type, with the hinge
+  side and swing from the plan, and tempered windows marked.
+- Rooms with their names, numbers and ceilings; room separators where an open connection has no wall.
+- Floors per level with the stair opening cut, the porch slab and the engawa deck.
+- The switchback stair with its landing, railings and guards, checked by BIM Studio's stair check with the IRC
+  R311.7 limits (7 3/4 in risers, 10 in treads, 36 in width, 6 ft 8 in headroom, 36 in guards).
+- Hip roofs at 5:12 over the top floor and over the lower parts and covered porches, with gables where a lower roof
+  meets the taller wall.
+- Furniture and fixtures from the plan's objects: BIM Studio's library families where one fits (beds, sofas,
+  desks, wardrobes, cabinets, toilets, basins, tubs, showers, sinks, tables and chairs), and sized boxes for the rest.
+
+```
+node engine/cli.mjs out/ --count 1 --bim                                   # also writes option-1.bimcraft.txt
+node engine/cli.mjs out/ --count 1 --bimcraft /path/to/bimcraft-cli        # builds option-1.bimc, .ifc and PNGs
+BIMCRAFT_CLI=/path/to/bimcraft-cli node --test test/*.test.mjs            # also builds the test plan
+```
+
+A build writes `option-N.bimc` (open it in BIM Studio), `option-N.ifc`, `option-N-plan-1.png` and up (each floor),
+`option-N-3d-front.png`, `option-N-3d-back.png`, and `option-N.bim.json` with BIM Studio's element counts,
+warnings and stair check. Not modelled yet: the garage slab drop, vanity basins as separate fixtures, and pocket doors.
+
 The inspector's room proportion check (D4) must also allow 1:1.62 for every room; that inspector ships with the
 vault package. Two templates exist so far (the two-story default and the gallery ranch); the two-story
 plans come out at about 2,300 to 2,450 sf, a little over the 2,150 sf median they aim for.

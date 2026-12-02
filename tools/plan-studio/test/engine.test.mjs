@@ -240,3 +240,40 @@ test('Japanese layout options: off by default; genkan, engawa and tatami each ch
   const back = on.rooms.filter((r) => (r.level || 0) === 0 && r.zone !== 'garage').sort((a, b) => b.rect.y1 - a.rect.y1)[0];
   assert.ok(['N', 'NE', 'NW'].includes(cb.rooms[back.name]), `${back.name} is ${cb.rooms[back.name]}`);
 });
+
+// BIM Studio: the command script always; a real build when BIMCRAFT_CLI names the command line.
+import { bimScript, buildModel } from '../engine/bim.mjs';
+import { readFileSync } from 'node:fs';
+
+test('a generated plan becomes a BIM Studio command script with every room, door, window, floor, stair and roof', () => {
+  const plan = toCw3Plan2(best, { label: 'test' });
+  const { script, count } = bimScript(plan, { name: 'test' });
+  const rooms = plan.levels.reduce((s, L) => s + L.rooms.length, 0);
+  const openings = plan.levels.reduce((s, L) => s + L.openings.length, 0);
+  assert.equal(count.rooms, rooms);
+  assert.equal((count.doors || 0) + (count.windows || 0), openings);
+  assert.ok(count.walls > 0 && count.floors >= plan.levels.length && count.roofs >= 1 && count.stairs === 1);
+  assert.match(script, /^new /m);
+  assert.match(script, /^stair_check \{\}$/m);
+  for (const l of script.trim().split('\n')) if (!l.startsWith('#') && l.includes('{')) JSON.parse(l.slice(l.indexOf('{')));
+});
+
+const CLI = process.env.BIMCRAFT_CLI;
+test('BIM Studio builds the plan: room areas match, every opening is placed and the stair passes', { skip: !(CLI && existsSync(CLI)) && 'set BIMCRAFT_CLI to the bimcraft-cli binary' }, () => {
+  const plan = toCw3Plan2(best, { label: 'test' });
+  const dir = mkdtempSync(join(tmpdir(), 'bim-'));
+  const r = buildModel(plan, join(dir, 'plan'), { cli: CLI, renders: false });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(r.warnings, []);
+  const rooms = plan.levels.reduce((s, L) => s + L.rooms.length, 0);
+  assert.equal(r.counts.room, rooms);
+  const openings = plan.levels.reduce((s, L) => s + L.openings.length, 0);
+  assert.equal((r.counts.door || 0) + (r.counts.window || 0), openings);
+  assert.equal(r.stairCheck.count, 0);
+  const sched = JSON.parse(execFileSync(CLI, ['run', join(dir, 'plan.bimc'), '--cmd', 'schedule {"category":"rooms","fields":["Name","Area"]}'], { encoding: 'utf8', maxBuffer: 1 << 26 }).trim().split('\n').find((l) => l.includes('"rows"')));
+  assert.ok(readFileSync(join(dir, 'plan.ifc'), 'utf8').startsWith('ISO-10303-21'));
+  assert.equal(sched.rows.length, rooms);
+  const want = plan.levels.flatMap((L) => L.rooms.map((rm) => rm.area * 0.09290304)).sort((a, b) => a - b);
+  const got = sched.rows.map((row) => row[1]).sort((a, b) => a - b);
+  want.forEach((a, i) => assert.ok(Math.abs(a - got[i]) < 0.05, `room area ${got[i]} m² vs plan ${a.toFixed(2)} m²`));
+});
