@@ -28,7 +28,7 @@ export const RANGES = {
   powderW: [6],                  // powder and pantry column; trimmed to 6 ft, the narrowest that passed every powder room check
   powder: [6.5],                 // powder depth: 6.5 ft lets the toilet sit clear of the door and out of view; the laundry in front takes the rest of the band
   foyer: [9, 9.5],               // foyer width
-  office: [10.5, 11],            // office width; bedroom 3 above it is the same width. At 10.5 ft about half the layouts find no queen bed spot clear of the door swing; those are rejected
+  office: [10.5, 11],            // office width; bedroom 3 above it is the same width. A 10.5 ft office takes the 12 ft upstairs front band (see sampleParams)
   kitchen: [12, 12.5, 13],
   dining: [10.5, 11, 11.5],
   upperFront: [11.75, 12],     // upstairs front band depth (bedrooms 2 and 3, hall bath); at 11.5 ft or less an 11 ft bedroom 3 found no bed layout clear of the door and the egress window
@@ -47,6 +47,10 @@ export const RANGES = {
 // office column, so the house grows a little past the trim target.
 export const TATAMI_RANGES = { office: [12], upperFront: [12] };
 
+// Narrowest primary bedroom and loft the back band may be squeezed to.
+export const PRIMARY_MIN_W = 14;
+export const LOFT_MIN_W = 9;
+
 export const UPPER_ORDERS = [
   ['Bedroom 2', 'Hall Bath', 'Mech Closet'],
   ['Bedroom 2', 'Mech Closet', 'Hall Bath'],
@@ -59,6 +63,9 @@ export function sampleParams(rand, options = {}) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const p = {};
   for (const [k, v] of Object.entries(RANGES)) p[k] = pick(options.tatami && TATAMI_RANGES[k] ? TATAMI_RANGES[k] : v);
+  // Bedroom 3 sits over the office. At 10.5 by 11.75 ft no queen bed layout clears the door swing
+  // (every one of 16 such samples failed, 2026-12-02), so a 10.5 ft office takes the 12 ft band.
+  if (p.office < 11) p.upperFront = Math.max(p.upperFront, 12);
   p.upperOrder = pick(UPPER_ORDERS);
   p.suite = pick(['loft-left', 'loft-right']);
   p.lower = pick(['lo', 'hi']);
@@ -118,8 +125,19 @@ export function layout(params) {
   const back = p.suite === 'loft-left'
     ? [['Loft', p.loft], ['Primary Closet', p.closet], ['Primary Bath', p.primaryBath], ['Primary Bedroom', null]]
     : [['Primary Bedroom', null], ['Primary Bath', p.primaryBath], ['Primary Closet', p.closet], ['Loft', p.loft]];
-  const fixedW = back.reduce((s, [, w]) => s + (w || 0), 0);
-  const cut = p.upperCut || 0;                  // the upstairs back band stops short of the house end at the loft
+  // The primary bedroom takes what is left of the back band. Keep it at least PRIMARY_MIN_W wide
+  // (13.5 ft deep by 14 ft gives about 190 sf, inside the 180 to 260 sf program): give back the
+  // unbuilt cut first, then narrow the loft, never below LOFT_MIN_W.
+  let cut = p.upperCut || 0;                    // the upstairs back band stops short of the house end at the loft
+  const sumW = () => back.reduce((s, [, w]) => s + (w || 0), 0);
+  const shortBy = () => PRIMARY_MIN_W - (W - cut - sumW());
+  if (shortBy() > 0) cut = Math.max(0, cut - shortBy());
+  if (shortBy() > 0) {
+    const loft = back.find(([n]) => n === 'Loft');
+    loft[1] = Math.max(LOFT_MIN_W, loft[1] - shortBy());
+  }
+  p.upperCut = cut;
+  const fixedW = sumW();
   x = p.suite === 'loft-left' ? xS + cut : xS;
   for (const [n, w0] of back) { const w = w0 ?? W - cut - fixedW; put(n, rect(x, yB, x + w, D), 1); x += w; }
 

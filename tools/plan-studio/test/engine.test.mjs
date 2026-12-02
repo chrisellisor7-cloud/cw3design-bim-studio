@@ -391,3 +391,23 @@ test('garage in BIM Studio: slab 4 in down and falling to the door, walls stop u
     }
   }
 });
+
+import * as twoStoryTpl from '../engine/templates/two-story.mjs';
+
+test('two-story sizes: primary bedroom at least 14 ft wide in every size mix, and a 10.5 ft office always gets the 12 ft front band', () => {
+  const R = twoStoryTpl.RANGES;
+  const combos = (keys) => keys.reduce((acc, k) => acc.flatMap((o) => R[k].map((v) => ({ ...o, [k]: v }))), [{}]);
+  const base = Object.fromEntries(Object.entries(R).map(([k, v]) => [k, v[0]]));
+  for (const c of combos(['foyer', 'office', 'loft', 'upperCut', 'primaryBath', 'depth', 'upperFront'])) {
+    for (const suite of ['loft-left', 'loft-right']) {
+      const L = twoStoryTpl.layout({ ...base, ...c, suite, lower: 'lo', mirror: false, upperOrder: twoStoryTpl.UPPER_ORDERS[0] });
+      const pr = L.rooms.find((r) => r.name === 'Primary Bedroom').rect;
+      assert.ok(pr.x1 - pr.x0 >= twoStoryTpl.PRIMARY_MIN_W - 1e-9, `primary ${pr.x1 - pr.x0} ft wide`);
+      assert.ok((pr.x1 - pr.x0) * (pr.y1 - pr.y0) >= 180, 'primary at least 180 sf');
+      const loft = L.rooms.find((r) => r.name === 'Loft').rect;
+      assert.ok(loft.x1 - loft.x0 >= twoStoryTpl.LOFT_MIN_W - 1e-9);
+    }
+  }
+  let s = 3; const rand = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 200; i++) { const p = twoStoryTpl.sampleParams(rand); if (p.office < 11) assert.ok(p.upperFront >= 12); }
+});
