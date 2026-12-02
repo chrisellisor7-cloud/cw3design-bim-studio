@@ -364,3 +364,30 @@ test('furnished walks: the daily routes are walked around the furniture on a 36 
     assert.ok(blocked.flags.some((f) => /no 36 in walk/.test(f)));
   }
 });
+
+test('garage in BIM Studio: slab 4 in down and falling to the door, walls stop under the garage roof, roof stops at the house wall face', () => {
+  const plan = toCw3Plan2(best, { label: 'test' });
+  const { script } = bimScript(plan, { name: 'test' });
+  const lines = script.split('\n');
+  const slab = lines.find((l) => l.startsWith('floor ') && l.includes('Garage slab'));
+  assert.ok(slab, 'a garage slab of its own');
+  const s = JSON.parse(slab.slice(slab.indexOf('{')));
+  assert.equal(s.offset, -101.6);
+  assert.ok(s.slope < 0 && s.arrow, 'falls toward the vehicle door');
+  const main = plan.levels.find((l) => l.level === 0);
+  const g = main.rooms.find((r) => r.type === 'garage');
+  const xs = g.boundary.map((p) => p[0] * 304.8); const ys = g.boundary.map((p) => p[1] * 304.8);
+  const on = (p) => p[0] >= Math.min(...xs) - 1 && p[0] <= Math.max(...xs) + 1 && p[1] >= Math.min(...ys) - 1 && p[1] <= Math.max(...ys) + 1;
+  const garageWalls = lines.filter((l) => l.startsWith('wall ')).map((l) => JSON.parse(l.slice(l.indexOf('{')))).filter((w) => w.level === 'Main floor' && w.base_offset && w.points.every(on));
+  assert.ok(garageWalls.length >= 3, 'the garage outside walls stand on the slab');
+  for (const w of garageWalls) assert.ok(Math.abs(w.height + w.base_offset - main.wallHeight * 304.8) < 1, 'and stop at the garage plate');
+  // The lower roofs meeting a taller wall stop short of its centre line.
+  for (const l of lines.filter((q) => q.startsWith('roof ') && q.includes('gables'))) {
+    const r = JSON.parse(l.slice(l.indexOf('{')));
+    for (const i of r.gables) {
+      const a = r.boundary[i]; const b = r.boundary[(i + 1) % r.boundary.length];
+      const onWall = plan.levels.at(-1).walls.some((w) => w.exterior && [[a, b]].every(() => (Math.abs(w.start[0] - w.end[0]) < 1e-6 ? Math.abs(w.start[0] * 304.8 - a[0]) < 1 && Math.abs(w.start[0] * 304.8 - b[0]) < 1 : Math.abs(w.start[1] * 304.8 - a[1]) < 1 && Math.abs(w.start[1] * 304.8 - b[1]) < 1)));
+      assert.ok(!onWall, 'a roof edge against a taller wall is not on its centre line');
+    }
+  }
+});

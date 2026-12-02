@@ -20,6 +20,10 @@ const fmtIn = (ft) => {
 const EPS = 1e-6;
 const ROOF_SLOPE_DEG = +(Math.atan(5 / 12) * 180 / Math.PI).toFixed(2); // 5:12, the common Pacific Northwest pitch
 const EAVE_FT = 1.5; // 18 in overhang
+// The garage slab sits 4 in below the house floor where it meets the house and falls 1/8 in a foot
+// toward the vehicle door, so spills run out (IRC R309.1; the step stays under R311.3.2's 7 3/4 in).
+const GARAGE_DROP_IN = 4;
+const GARAGE_FALL_IN_PER_FT = 0.125;
 
 const line = (id, params, ref) => `${ref ? `@${ref} = ` : ''}${id} ${JSON.stringify(params)}`;
 
@@ -261,12 +265,34 @@ export function bimScript(plan, { name } = {}) {
   const framingFt = levels.length > 1 ? Math.max(0.5, levels[1].elevation - levels[0].elevation - levels[0].wallHeight) : 1;
   L.push(line('type', { category: 'floor', name: 'Slab on grade, 4 in', layers: [{ function: 'structure', material: 'Concrete', thickness: 101.6 }] }));
   L.push(line('type', { category: 'floor', name: `Wood floor framing, ${fmtIn(framingFt)} in`, layers: [{ function: 'finish', material: 'Wood', thickness: 19 }, { function: 'structure', material: 'Timber', thickness: +(mm(framingFt) - 19).toFixed(1) }] }));
+  L.push(line('type', { category: 'floor', name: 'Garage slab, 4 in', layers: [{ function: 'structure', material: 'Concrete', thickness: 101.6 }] }));
   L.push(line('type', { category: 'floor', name: 'Porch slab, 4 in', layers: [{ function: 'structure', material: 'Concrete', thickness: 101.6 }] }));
   L.push(line('type', { category: 'floor', name: 'Engawa deck', layers: [{ function: 'finish', material: 'Wood', thickness: 25 }, { function: 'structure', material: 'Timber', thickness: 140 }] }));
   L.push(line('type', { category: 'roof', name: 'Asphalt shingles on trusses', layers: [{ function: 'finish', material: 'Roof tiles', thickness: 12 }, { function: 'substrate', material: 'Timber', thickness: 16 }, { function: 'structure', material: 'Timber', thickness: 140 }] }));
   L.push(line('type', { category: 'ceiling', name: 'Gypsum, 5/8 in', thickness: 15.9 }));
   L.push(line('type', { category: 'railing', name: 'Guard 36 in', height: 914.4, spacing: 101.6 }));
   const floorType = (lv) => (lv === levels[0] ? 'Slab on grade, 4 in' : `Wood floor framing, ${fmtIn(framingFt)} in`);
+  // Each garage's slab: 4 in down at its back, falling toward its vehicle door, and how far down it is
+  // at the door, where the garage's outside walls and the door stand.
+  const garageSlabs = new Map();
+  for (const r of levels[0].rooms.filter((q) => q.type === 'garage')) {
+    const door = levels[0].openings.find((o) => o.kind === 'garage' && o.room === r.name);
+    const xs = r.boundary.map((p) => p[0]); const ys = r.boundary.map((p) => p[1]);
+    const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    if (!door) { garageSlabs.set(r.name, { room: r, tail: null, atDoorIn: GARAGE_DROP_IN }); continue; }
+    const [cx, cy] = door.center;
+    // The tail is the point across the garage from the door.
+    const tail = Math.abs(cy - box.y0) < 1e-6 ? [cx, box.y1] : Math.abs(cy - box.y1) < 1e-6 ? [cx, box.y0] : Math.abs(cx - box.x0) < 1e-6 ? [box.x1, cy] : [box.x0, cy];
+    const run = Math.hypot(tail[0] - cx, tail[1] - cy);
+    garageSlabs.set(r.name, { room: r, tail, head: [cx, cy], run, atDoorIn: GARAGE_DROP_IN + GARAGE_FALL_IN_PER_FT * run });
+  }
+  const onBox = (pt, poly) => { const xs = poly.map((p) => p[0]); const ys = poly.map((p) => p[1]); const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; return pt[0] >= x0 - 1e-6 && pt[0] <= x1 + 1e-6 && pt[1] >= y0 - 1e-6 && pt[1] <= y1 + 1e-6 && (Math.abs(pt[0] - x0) < 1e-6 || Math.abs(pt[0] - x1) < 1e-6 || Math.abs(pt[1] - y0) < 1e-6 || Math.abs(pt[1] - y1) < 1e-6); };
+  // A garage's outside walls stand on its slab at the door, so the vehicle door meets the slab.
+  const garageBase = (lv, w) => {
+    if (lv !== levels[0] || !w.exterior) return 0;
+    for (const g of garageSlabs.values()) if (onBox(w.start, g.room.boundary) && onBox(w.end, g.room.boundary)) return -mm(g.atDoorIn / 12);
+    return 0;
+  };
 
   // ---------- walls ----------
   // A wall's exterior is to the left of its start to its end in BIMCraft, so exterior walls are
@@ -287,8 +313,13 @@ export function bimScript(plan, { name } = {}) {
       // An exterior wall under another floor runs up past the floor framing to the next floor, as its
       // sheathing does over the rim joist; every other wall stops at its plate height.
       const next = levels[levels.indexOf(lv) + 1];
-      const h = w.exterior && next ? next.elevation - lv.elevation : lv.wallHeight;
-      L.push(line('wall', { points: [P(a), P(b)], type: wallType(w), level: levelName(lv), height: mm(h), location: 'centre' }));
+      // Only a wall with the next floor on it: a garage or a one-story wing stops at its own plate,
+      // under its own roof, and never pokes up through that roof.
+      const mid = [(w.start[0] + w.end[0]) / 2, (w.start[1] + w.end[1]) / 2];
+      const under = next && next.rooms.some((r) => inside(mid, r.boundary) || onBox(mid, r.boundary));
+      const h = w.exterior && under ? next.elevation - lv.elevation : lv.wallHeight;
+      const base = garageBase(lv, w);
+      L.push(line('wall', { points: [P(a), P(b)], type: wallType(w), level: levelName(lv), height: mm(h) - base, location: 'centre', ...(base ? { base_offset: base } : {}) }));
       count.walls++;
     }
   }
@@ -383,13 +414,19 @@ export function bimScript(plan, { name } = {}) {
 
   // ---------- floors and porches ----------
   for (const lv of levels) {
-    const loops = unionLoops(roomPolys(lv));
+    const loops = unionLoops(lv === levels[0] ? lv.rooms.filter((r) => !garageSlabs.has(r.name)).map((r) => r.boundary) : roomPolys(lv));
     const outers = loops.filter((l) => l.area > 0), holes = loops.filter((l) => l.area < 0);
     for (const o of outers) {
       const mine = holes.filter((h) => inside(interiorPoint(h.pts.slice().reverse()), o.pts));
       const p = { boundary: o.pts.map(P), level: levelName(lv), type: floorType(lv) };
       if (mine.length) p.openings = mine.map((h) => h.pts.map(P));
       L.push(line('floor', p, `floor${lv.level}`));
+      count.floors++;
+    }
+    if (lv === levels[0]) for (const g of garageSlabs.values()) {
+      const p = { boundary: g.room.boundary.map(P), level: levelName(lv), type: 'Garage slab, 4 in', offset: -mm(GARAGE_DROP_IN / 12) };
+      if (g.tail) Object.assign(p, { slope: -+(Math.atan(GARAGE_FALL_IN_PER_FT / 12) * 180 / Math.PI).toFixed(3), arrow: [P(g.tail), P(g.head)] });
+      L.push(line('floor', p));
       count.floors++;
     }
     for (const po of lv.porches || []) {
@@ -540,8 +577,11 @@ export function bimScript(plan, { name } = {}) {
       if (low && !high) region.push([[xs[i], ys[j]], [xs[i + 1], ys[j]], [xs[i + 1], ys[j + 1]], [xs[i], ys[j + 1]]]);
     }
     const loops = unionLoops(region, topPolys).filter((l) => l.area > 0);
+    const abutFt = Math.max(0, ...top.walls.filter((w) => w.exterior).map((w) => w.thickness || 0.375)) / 2;
     for (const lp of loops) {
-      const dists = lp.tags.map((t) => (t === 'in' ? 0 : EAVE_FT));
+      // Where it meets a taller wall the roof stops at that wall's face, not its centre line, so it
+      // never runs into the wall (or, with its eave, into the wall beside it).
+      const dists = lp.tags.map((t) => (t === 'in' ? -abutFt : EAVE_FT));
       const pts = offsetLoop(lp.pts, dists);
       const gables = lp.tags.map((t, i) => (t === 'in' ? i : -1)).filter((i) => i >= 0);
       const p = { level: lowerRoofLevel, boundary: pts.map(P), slope: ROOF_SLOPE_DEG, overhang: 0, type: 'Asphalt shingles on trusses' };
