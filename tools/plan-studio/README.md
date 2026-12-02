@@ -8,3 +8,36 @@ Its generator (`genPlan`, `layoutPrivate`, `layoutPublic`, `generateOptions`) fi
 shuffled order. It has no `designReview` gate. The rework replaces that generator with a design engine that works in
 this order: program, adjacency graph, circulation, rooms, doors and windows, review and repair, then scoring of the
 plans that pass.
+
+## The design engine (`engine/`)
+
+The engine is plain JavaScript modules with no dependencies, run with Node 22 or loaded by the app later. The app
+itself is not rebuilt yet; `index.html` above is untouched.
+
+One house model per project (`model.mjs`, schema `cw3-house/1`) is the single source of truth. It starts blank, with
+no site baked in. Generation runs in this order:
+
+1. `program.mjs` lists the rooms, their target and limit areas, minimum sizes and a reason for each.
+2. `adjacency.mjs` is the graph of required links (doors and open connections), preferred links and keep-aparts.
+3. `templates/gallery-ranch.mjs` lays out circulation first (entry and a 48 in hall), then fits the rooms around it.
+   The hall is 48 in, not 42, because the door at the hall's end needs 4 in of wall on each side of a 36 in door.
+4. `openings.mjs` places doors from the graph (swing zones may not clash), the front door into the entry, the
+   garage door into the mudroom, and windows for light, egress and tempered glass. `fixtures.mjs` places the
+   tub, toilet, vanities, washer and dryer, air handler and the kitchen counters and work triangle.
+5. `review.mjs` (`designReview`) is a hard gate. A plan that fails any check is not scored, priced or drawn.
+   Every habitable room may be up to 1:1.62 (golden ratio), at least 7 ft wide and 70 sf.
+6. Only passing plans are scored (`score.mjs`), in a fixed order of trust: spatial walks 55% (`walks.mjs`, the
+   meal test and morning rush on the room graph in `graph.mjs`), sightline isovists 22% (`sightlines.mjs`),
+   daylight factor 13% (`daylight.mjs`), and room proportion 10%, which favors rooms near 1:1.3 and never rejects.
+
+`export.mjs` writes `cw3-plan/2` JSON for the inspector and the app; `svg.mjs` draws a passing plan.
+
+```
+node engine/cli.mjs out/ --count 3 --tries 800 --seed 1
+node --test test/*.test.mjs
+CW3_INSPECTOR=/path/to/layout_checks.py node --test test/*.test.mjs   # also runs the Python inspector
+python3 scripts/render_png.py out/option-1.cw3-plan2.json out/option-1.png
+```
+
+The inspector's room proportion check (D4) must also allow 1:1.62 for every room; that inspector ships with the
+vault package. Only one template exists so far (a three-bedroom gallery ranch), and its mudroom has no yard door.

@@ -1,0 +1,45 @@
+// Scoring, only for plans that passed designReview. The order of trust is fixed: the spatial walks
+// count most, sightlines next, daylight least. A vision model may give a second opinion elsewhere,
+// but it never changes this score. Room proportion is a small fourth term, below daylight: the
+// review already caps every habitable room at 1:1.62 (golden ratio), and among passing plans the
+// score leans toward rooms near 1:1.3 (Chris, 2026-12-02). It never rejects a plan by itself.
+
+import { HABITABLE_TYPES } from './program.mjs';
+import { aspect } from './geometry.mjs';
+
+export const WEIGHTS = { walks: 0.55, sightlines: 0.22, daylight: 0.13, proportion: 0.1 };
+export const IDEAL_ASPECT = 1.3;
+
+// 1 at 1:1.3, easing to 0.5 at a square room and 0.4 at the 1:1.62 cap.
+export function proportionFit(r) {
+  if (r <= IDEAL_ASPECT) return Math.max(0, 1 - 0.5 * ((IDEAL_ASPECT - r) / 0.3) ** 2);
+  return Math.max(0, 1 - 0.6 * ((r - IDEAL_ASPECT) / 0.32) ** 2);
+}
+
+const band = (x, good, bad) => (x == null ? 0 : x <= good ? 1 : x >= bad ? 0 : 1 - (x - good) / (bad - good));
+
+export function scorePlan({ meal, rush, sight, light, heated, rooms = [] }) {
+  const walkParts = {
+    hotCarry: band(meal.hotCarry, 15, 30),
+    grocery: band(meal.grocery, 25, 45),
+    gather: band(meal.gather, 12, 24),
+    triangle: meal.triangle == null ? 0 : meal.triangle <= 21 ? 1 : band(meal.triangle, 21, 26),
+    morning: rush.a == null ? 0 : band(rush.a + rush.b + rush.c, 90, 160),
+    guestApart: meal.guestSharesCarry.filter((n) => !['Kitchen', 'Dining'].includes(n)).length ? 0.5 : 1,
+    clean: 1 - Math.min(1, (meal.flags.length + rush.flags.length) / 3),
+  };
+  const walks = 100 * avg(Object.values(walkParts));
+  const sightParts = {
+    entryView: Math.min(1, sight.entryView / Math.max(1, 0.2 * heated)),
+    kitchenWatch: sight.kitchenWatch,
+    entryPrivacy: 1 - Math.min(1, sight.privateDoorsSeen.length / 2),
+  };
+  const sightlines = 100 * avg(Object.values(sightParts));
+  const daylight = 100 * avg(Object.values(light).map((d) => Math.min(1, d.df / d.target)));
+  const propParts = Object.fromEntries(rooms.filter((r) => HABITABLE_TYPES.has(r.type)).map((r) => [r.name, proportionFit(aspect(r.rect))]));
+  const proportion = 100 * avg(Object.values(propParts));
+  const total = WEIGHTS.walks * walks + WEIGHTS.sightlines * sightlines + WEIGHTS.daylight * daylight + WEIGHTS.proportion * proportion;
+  return { total, walks, sightlines, daylight, proportion, parts: { walkParts, sightParts, propParts } };
+}
+
+const avg = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);

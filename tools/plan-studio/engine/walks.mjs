@@ -1,0 +1,50 @@
+// Spatial walks, the first and most trusted score: the meal test and the morning rush, the same
+// routines as the inspector's meal_test.py and morning_rush.py. Here the kitchen stations come from
+// the fixture layer, not from a convention, so the work triangle is the one the plan really has.
+
+import { shortest } from './graph.mjs';
+import { dist } from './geometry.mjs';
+
+export function mealTest(g, fixtures) {
+  const st = fixtures.find((f) => f.kind === 'stations');
+  const kc = g.nodes.Kitchen?.center;
+  const flags = [];
+  const r = {};
+  const gather = shortest(g, 'Pantry', 'Kitchen');
+  r.gather = gather && st ? gather.len + dist(kc, st.fridge) : null;
+  r.triangle = st ? st.legs.reduce((s, x) => s + x, 0) : null;
+  const carry = shortest(g, 'Kitchen', 'Dining');
+  r.hotCarry = carry && st ? dist(st.range, kc) + carry.len : null;
+  r.hotCarryCrosses = carry ? carry.crossed : ['no route'];
+  const grocery = shortest(g, 'Garage', 'Kitchen');
+  r.grocery = grocery ? grocery.len : null;
+  r.groceryPath = grocery ? grocery.path : [];
+  const guest = shortest(g, 'Entry', 'Hall Bath');
+  r.guest = guest ? guest.len : null;
+  r.guestSharesCarry = guest && carry ? guest.path.filter((n) => carry.path.includes(n)) : [];
+  r.narrowest = Math.min(...[gather, carry, grocery].filter(Boolean).map((p) => p.minClear));
+  if (r.hotCarryCrosses.length) flags.push(`The hot carry crosses ${r.hotCarryCrosses.join(', ')}.`);
+  if (r.hotCarry > 25) flags.push(`The hot carry is ${r.hotCarry.toFixed(0)} ft, long for a two-handed carry.`);
+  if (r.grocery == null || r.grocery > 35) flags.push(`The grocery route is ${r.grocery == null ? 'missing' : r.grocery.toFixed(0) + ' ft'}.`);
+  if (r.narrowest < 36) flags.push(`A ${r.narrowest.toFixed(0)} in opening sits on a meal route.`);
+  r.flags = flags;
+  return r;
+}
+
+export function morningRush(g) {
+  const leg = (a, b) => shortest(g, a, b);
+  const A = [leg('Primary Bedroom', 'Primary Bath'), leg('Primary Bath', 'Kitchen'), leg('Kitchen', 'Entry')];
+  const B = [leg('Bedroom 2', 'Hall Bath'), leg('Hall Bath', 'Kitchen'), leg('Kitchen', 'Entry')];
+  const C = [leg('Bedroom 3', 'Kitchen'), leg('Kitchen', 'Entry')];
+  const all = [...A, ...B, ...C];
+  const flags = [];
+  if (all.some((x) => !x)) return { ok: false, flags: ['A morning route is missing.'], a: null, b: null, c: null };
+  const sum = (xs) => xs.reduce((s, x) => s + x.len, 0);
+  const r = { a: sum(A), b: sum(B), c: sum(C), leave: A[2].len, narrowest: Math.min(...all.map((x) => x.minClear)) };
+  if (B[0].path.includes('Living')) flags.push('Bedroom 2 reaches the hall bath through the living room.');
+  if (A[2].crossed.length) flags.push(`Leaving from the kitchen crosses ${A[2].crossed.join(', ')}.`);
+  if (r.narrowest < 36) flags.push(`A ${r.narrowest.toFixed(0)} in door sits on a morning route.`);
+  r.flags = flags;
+  r.ok = !flags.length;
+  return r;
+}
