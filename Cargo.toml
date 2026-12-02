@@ -37,6 +37,8 @@ proj4rs = { version = "0.3", default-features = false }
 crs-definitions = "0.6"
 bimcraft-ui-egui = { path = "crates/ui-egui" }
 bimcraft-update = { path = "crates/update" }
+# The project index: the projects the user has added, in a SQLite file (the CLI, MCP and the .NET shell use it).
+bimcraft-index = { path = "crates/index" }
 # The assistant: an AI chat on the user's own key; the second code that reaches the network, desktop only.
 bimcraft-assistant = { path = "crates/assistant" }
 bimcraft-cowork = { path = "crates/cowork" }

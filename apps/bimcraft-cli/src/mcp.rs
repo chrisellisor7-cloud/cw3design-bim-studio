@@ -159,6 +159,7 @@ fn tools() -> Value {
     let mut all = core_tools();
     if let Some(a) = all.as_array_mut() {
         a.extend(crate::pyaddins::tools());
+        a.extend(crate::project_index::tools());
     }
     all
 }
@@ -337,6 +338,17 @@ impl Server {
             if args.get(key).is_none_or(Value::is_null) {
                 return Err((INVALID_PARAMS, format!("`{name}` needs `{key}`")));
             }
+        }
+        if let Some(result) = crate::project_index::tool(name, &args) {
+            let result = if name == "index_add" && self.reads_only() {
+                Err("this agent may only read; index_add writes the project index".to_string())
+            } else {
+                result
+            };
+            return Ok(match result {
+                Ok(v) => text(&v),
+                Err(e) => tool_error(&e),
+            });
         }
         let read_only = self.read_only_how();
         let b = &mut self.backend;

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>bimshell</AssemblyName>
+    <RootNamespace>BimShell</RootNamespace>
+    <Description>A .NET 10 shell for BIMCraft (Cw3Design BIM Studio): finds projects in the project index and opens them in the app.</Description>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,19 @@
+[package]
+name = "bimcraft-index"
+description = "The project index: every BIMCraft project saved or opened, in one SQLite file, so the CLI, the MCP server and the .NET shell can find a project by name"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bimcraft-core = { workspace = true }
+# SQLite, built into the program, so there is no database server to run.
+rusqlite = { version = "0.37", features = ["bundled"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }

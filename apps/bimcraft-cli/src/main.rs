@@ -2,6 +2,7 @@
 //! agents, all through the same commands.
 
 mod mcp;
+mod project_index;
 mod pyaddins;
 mod revit;
 mod window;
@@ -147,6 +148,7 @@ fn cli(args: &[String], out: &mut impl Write) -> Result<(), String> {
             }
             Ok(())
         }
+        [cmd, rest @ ..] if cmd == "index" => project_index::cli(rest, out),
         [flag] if flag == "--version" || flag == "-V" => {
             writeln!(out, "bimcraft-cli {}", env!("CARGO_PKG_VERSION")).map_err(|e| format!("stdout: {e}"))
         }
