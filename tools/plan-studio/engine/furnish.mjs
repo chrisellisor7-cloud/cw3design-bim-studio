@@ -58,6 +58,7 @@ export const OBJECTS = {
   rod: { deep: 2, cat: 'casework', zone: { depth: 2, exclusive: false, why: 'closet rod 24 in deep, 24 in to reach (FR 2 wardrobe module; reach CHOSEN)' } },
   shelves: { deep: IN(16), cat: 'casework', zone: { depth: 2.5, exclusive: false, why: 'pantry shelves, 30 in to reach (CHOSEN)' } },
   bench: { len: 3, deep: 1.5, cat: 'furniture', zone: { depth: 2, exclusive: false, why: 'sit and pull boots on, 24 in (CHOSEN)' } },
+  coat: { len: 4, deep: 2, cat: 'casework', tall: true, builtIn: true, zone: { depth: 2, exclusive: false, why: 'guest coat closet, 24 in deep with 24 in to reach (Chris 2026-12-02; size CHOSEN)' } },
   table6: { len: IN(59), deep: IN(35), cat: 'furniture', free: true, seat: 2, zone: { depth: IN(32), exclusive: true, why: 'chairs pulled out, 32 in to a wall (FR 2 minimum; 36 in recommended); the 24 in a seated diner takes is never on a path' } },
 };
 
@@ -78,6 +79,7 @@ const ROOM_OBJECTS = {
   wic: ['rod'],
   pantry: ['shelves'],
   mudroom: ['bench'],
+  entry: ['coat'],
 };
 
 const inward = { front: [0, 1], back: [0, -1], left: [1, 0], right: [-1, 0] };
@@ -128,7 +130,7 @@ export function makeObject(room, kind, run, s, len, opts = {}) {
   // Side room a toilet or lavatory needs to its centerline: kept free of other bodies.
   const margin = spec.side ? strip(run, s - spec.side, s + len + spec.side, deep, off) : null;
   const [ix, iy] = inward[run.side];
-  return { room: room.name, kind, cat: spec.cat, rect: body, zones, margin, run: { axis: run.axis, at: run.at, side: run.side }, s, len, off, deep, facing: [ix, iy], tall: !!spec.tall, noWindow: !!spec.noWindow };
+  return { room: room.name, kind, cat: spec.cat, rect: body, zones, margin, run: { axis: run.axis, at: run.at, side: run.side }, s, len, off, deep, facing: [ix, iy], tall: !!spec.tall, noWindow: !!spec.noWindow, ...(spec.builtIn ? { builtIn: true } : {}) };
 }
 
 /** A free-standing object (the dining table) with a zone all round it. */
@@ -322,6 +324,15 @@ export function pathProblems(room, plan, objs) {
 // Placement.
 
 /** Every place an object of this kind could stand in the room, best first. */
+/** Is an object in the 6 ft just inside the front door? The guest sees clear floor first (Chris, feng shui). */
+function aheadOfFrontDoor(o, plan) {
+  const f = plan.doors.find((d) => d.exterior && d.kind === 'door' && d.rooms[0] === o.room);
+  if (!f) return false;
+  const p = f.seg.axis === 'h' ? [f.c, f.seg.at] : [f.seg.at, f.c];
+  const box = f.seg.axis === 'h' ? rect(p[0] - f.w / 2, p[1] - 6, p[0] + f.w / 2, p[1] + 6) : rect(p[0] - 6, p[1] - f.w / 2, p[0] + 6, p[1] + f.w / 2);
+  return overlaps(box, o.rect);
+}
+
 function candidates(room, kind, runs, plan) {
   const spec = OBJECTS[kind];
   const out = [];
@@ -352,13 +363,16 @@ function candidates(room, kind, runs, plan) {
       const mid = Math.abs(s + spec.len / 2 - (run.from + run.to) / 2);
       // Beds and sofas center on long walls; baths fill end walls; the rest prefers corners.
       let rank;
-      if (spec.bed || kind === 'sofa' || kind === 'desk') rank = mid - runLen * 2 + (run.wins.length && spec.bed ? 3 : 0);
+      // A bed's head goes on a solid wall when one fits (feng shui and the design notes agree; the
+      // common US bed under the window is the minority view here). Sliding past a window is the fallback.
+      const underWin = spec.bed && run.wins.some(([a, b]) => b > s + 1e-6 && a < s + spec.len - 1e-6);
+      if (spec.bed || kind === 'sofa' || kind === 'desk') rank = mid - runLen * 2 + (underWin ? 40 : 0);
       else if (kind === 'tub' || kind === 'shower') rank = runLen * 10 + Math.min(s - run.from, run.to - s - spec.len);
+      else if (kind === 'coat') rank = Math.min(s - run.from, run.to - s - spec.len) + (aheadOfFrontDoor(o, plan) ? 50 : 0);
       else rank = Math.min(s - run.from, run.to - s - spec.len) - runLen * 0.1;
       out.push({ o, rank });
     }
   }
-  void plan;
   return out.sort((a, b) => a.rank - b.rank).map((c) => c.o);
 }
 
@@ -831,6 +845,10 @@ export function placeFixtures(rooms, plan, options = {}) {
     const pick = isBath ? (objs) => { const pr = bathPrivacy(room, objs, plan, rooms); return { value: pr.privacy - (pr.direct ? 1 : 0), pr }; } : null;
     const res = furnishRoom(room, list, plan, runs, pick);
     if (!res.ok) { problems.push({ code: 'objects', room: room.name, detail: `${room.name}: nothing fits without a clash (${res.why || 'no wall'}).` }); continue; }
+    if (room.type === 'pbath' && options.toiletNiche !== false) {
+      const niche = toiletNiche(room, res.objects, plan, rooms);
+      if (niche) { res.objects.push(niche.wall); res.picked = { value: niche.pr.privacy, pr: niche.pr }; }
+    }
     fixtures.push(...res.objects);
     if (isBath && res.picked) {
       // Hinge each bath door on the side whose open leaf screens the toilet.
@@ -843,6 +861,44 @@ export function placeFixtures(rooms, plan, options = {}) {
     }
   }
   return { fixtures, problems, doorMoves };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Toilet niche in the primary bath (Chris, 2026-12-02): a full-height privacy wall beside the
+// toilet so one person can use it while the other showers or gets ready. Popular in US primary
+// baths (Houzz 2013: 48 percent of primary-bath remodelers added a partition or a separate toilet
+// room) and in line with the Japanese habit of keeping the toilet apart from bathing. It is an open
+// niche, not a closed room, so the bath's own exhaust fan still serves it; a closed water closet
+// with a door would need its own fan or window (IRC R303.3), and is not built here.
+export const NICHE = { minArea: 100, wall: 4, thick: IN(4), gap: 0.25 }; // area and wall length CHOSEN
+
+function toiletNiche(room, objs, plan, rooms) {
+  const t = objs.find((o) => o.kind === 'toilet');
+  if (!t || !t.run || width(room.rect) * depth(room.rect) < NICHE.minArea - 1e-6) return null;
+  const b = t.rect; const [ix, iy] = t.facing; const L = NICHE.wall; const T = NICHE.thick; const g = NICHE.gap;
+  const tries = [];
+  for (const side of [-1, 1]) {
+    let r;
+    if (t.run.axis === 'h') {
+      const x = side < 0 ? b.x0 - g - T : b.x1 + g;
+      const y0 = t.run.at; const y1 = t.run.at + iy * L;
+      r = rect(x, Math.min(y0, y1), x + T, Math.max(y0, y1));
+    } else {
+      const y = side < 0 ? b.y0 - g - T : b.y1 + g;
+      const x0 = t.run.at; const x1 = t.run.at + ix * L;
+      r = rect(Math.min(x0, x1), y, Math.max(x0, x1), y + T);
+    }
+    const wall = { room: room.name, kind: 'wcWall', cat: 'wall', rect: r, zones: [], margin: null, run: null, facing: null, tall: true, builtIn: true, why: 'privacy wall beside the toilet, full height (Chris 2026-12-02)' };
+    const others = objs.filter((o) => o !== t);
+    if (clashOf(wall, room, plan, others)) continue;
+    const all = [...objs, wall];
+    if (pathProblems(room, plan, all).length) continue;
+    if (plumbingChecks(room, all).some((c) => !c.ok)) continue;
+    const pr = bathPrivacy(room, all, plan, rooms);
+    tries.push({ wall, pr, value: pr.privacy - (pr.direct ? 1 : 0) });
+  }
+  tries.sort((a, b2) => b2.value - a.value);
+  return tries[0] || null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -920,9 +976,15 @@ export function checkObjects(rooms, plan, fixtures) {
       if (overlaps(r.rect, o.rect)) add('object-room', `The ${o.kind} stays in ${o.room}`, false, `it reaches into ${r.name}`, 'Chris 2026-12-02');
     }
   }
+  // A closet built into the entry wall (the guest coat closet) is part of the wall, not something
+  // standing in the way, but the foyer beside it keeps 42 in clear so it still reads as a foyer.
   for (const r of rooms.filter((q) => q.type === 'hall' || q.type === 'entry')) {
-    const inIt = objs.filter((o) => overlaps(o.rect, r.rect) || o.zones.some((z) => overlaps(z.rect, r.rect)));
+    const inIt = objs.filter((o) => !o.builtIn && (overlaps(o.rect, r.rect) || o.zones.some((z) => overlaps(z.rect, r.rect))));
     add('hall-clear', `${r.name} is clear of furniture, casework and appliances`, !inIt.length, inIt.length ? inIt.map((o) => o.kind).join(', ') : 'clear', 'Chris 2026-12-02; FR 2');
+    for (const o of objs.filter((q) => q.builtIn && q.room === r.name && q.run)) {
+      const across = (o.run.axis === 'h' ? depth(r.rect) : width(r.rect)) - o.deep;
+      add('foyer-width', `${r.name} keeps 42 in clear beside the ${o.kind} closet`, across >= 3.5 - 1e-6, `${Math.round(across * 12)} in`, 'CHOSEN (FR 2 hall 36 in, plus room for guests)');
+    }
   }
   // Clashes, room by room, in placement order.
   let clashes = 0;

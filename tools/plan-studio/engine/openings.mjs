@@ -163,6 +163,9 @@ export function buildOpenings(rooms, adjacency, options = {}) {
     return null;
   };
   if (!extDoor('Entry', 'front', 3, 'door', 'Entry')) problems.push({ code: 'front-door', detail: 'The entry has no front wall for a 36 in front door.' });
+  // The guest entry (Chris, 2026-12-02): the front door carries a glass lite so the foyer is lit by
+  // day. Glass in a door is safety glazing (IRC R308.4.1), so it is tempered.
+  for (const d of doors) if (d.exterior && d.rooms[0] === 'Entry' && d.kind === 'door') { d.lite = 'tempered glass lite'; d.tempered = true; }
   const living = byName.Living;
   // The patio slider sits toward the dining room, so the far end of the living room keeps a solid
   // TV wall with the seating in front of it and the walk to the patio passes behind the seating.

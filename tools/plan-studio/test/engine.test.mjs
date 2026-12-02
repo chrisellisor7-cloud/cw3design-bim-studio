@@ -124,3 +124,24 @@ test('the Python inspector passes the best plan', { skip: !(INSPECTOR && existsS
   writeFileSync(file, JSON.stringify(toCw3Plan2(best, { label: 'test' })));
   execFileSync('python3', [INSPECTOR, file, join(dir, 'out.json')], { cwd: join(INSPECTOR, '..'), stdio: 'pipe' });
 });
+
+test('foundations: agreement score, conflict list, two entries and the primary-bath toilet niche', async () => {
+  const { agreement, conflicts, bagua } = await import('../engine/foundations.mjs');
+  const { buildPlan, TEMPLATES } = await import('../engine/generate.mjs');
+  const { createHouseModel } = await import('../engine/model.mjs');
+  const { rng } = await import('../engine/geometry.mjs');
+  const rand = rng(3); let p = null;
+  for (let i = 0; i < 20 && !(p && p.review.pass); i++) p = buildPlan(createHouseModel(), TEMPLATES['gallery-ranch'].sampleParams(rand));
+  assert.ok(p.review.pass);
+  const a = agreement(p);
+  assert.ok(a.score > 0 && a.score <= 100);
+  const ids = Object.fromEntries(a.rows.map((r) => [r.id, r.follows]));
+  assert.equal(ids['family-entry'], true);
+  assert.equal(ids['coat-closet'], true);
+  assert.ok(conflicts().every((c) => c.for.length && c.against.length));
+  assert.ok(!conflicts().some((c) => /genkan|garage/i.test(c.practice)), 'entry conflict resolved by two entries');
+  assert.equal(bagua(p.rooms).cells.length, 9);
+  // Feng shui off: its rows drop out but gates and the plan are unchanged.
+  const off = agreement(p, { fengShui: false, japanese: false });
+  assert.ok(off.rows.every((r) => !r.agree.includes('feng shui') || r.agree.length > 1));
+});

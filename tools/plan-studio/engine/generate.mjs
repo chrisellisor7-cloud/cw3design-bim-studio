@@ -13,6 +13,7 @@ import { mealTest, morningRush } from './walks.mjs';
 import { sightlines } from './sightlines.mjs';
 import { daylight } from './daylight.mjs';
 import { scorePlan } from './score.mjs';
+import { agreement } from './foundations.mjs';
 import { rng } from './geometry.mjs';
 
 export const TEMPLATES = { 'gallery-ranch': { layout, sampleParams } };
@@ -41,7 +42,8 @@ export function buildPlan(model, params) {
   out.walks = { meal, rush };
   out.sight = sight;
   out.light = light;
-  out.score = scorePlan({ meal, rush, sight, light, heated: review.heated, rooms, fixtures: fixtures.fixtures });
+  out.agreement = agreement({ rooms, plan, fixtures, sight, graph }, model.layers);
+  out.score = scorePlan({ meal, rush, sight, light, heated: review.heated, rooms, fixtures: fixtures.fixtures, agreement: out.agreement });
   return out;
 }
 

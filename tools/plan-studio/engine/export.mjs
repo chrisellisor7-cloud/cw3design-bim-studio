@@ -19,7 +19,7 @@ export function toCw3Plan2(p, { label = '' } = {}) {
       const r = p.rooms.find((q) => q.name === (d.swingInto || d.rooms[0])).rect;
       const s = d.seg.axis === 'h' ? (r.y0 >= d.seg.at - 1e-6 ? 1 : -1) : (r.x0 >= d.seg.at - 1e-6 ? 1 : -1);
       const hinge = d.hingeAt === 'lo' ? d.c - d.w / 2 : d.c + d.w / 2;
-      openings.push({ ...base, height: HEAD, hingePoint: P(d.seg.axis, d.seg.at, hinge), swingDirection: d.seg.axis === 'h' ? [0, s] : [s, 0], ...(d.core ? { core: d.core } : {}) });
+      openings.push({ ...base, height: HEAD, hingePoint: P(d.seg.axis, d.seg.at, hinge), swingDirection: d.seg.axis === 'h' ? [0, s] : [s, 0], ...(d.core ? { core: d.core } : {}), ...(d.lite ? { lite: d.lite, tempered: true } : {}) });
     } else {
       openings.push({ ...base, height: d.kind === 'garage' ? 7.5 : HEAD });
     }
@@ -55,8 +55,19 @@ export function toCw3Plan2(p, { label = '' } = {}) {
         zones: f.zones.map((z) => ({ kind: z.kind, rect: box(z.rect), exclusive: !!z.exclusive, path: z.path !== false })),
         ...(f.margin ? { sideClearance: box(f.margin) } : {}),
         ...(f.vent ? { vent: { route: f.vent.route, lengthFt: R4(f.vent.length), ok: f.vent.ok } } : {}),
+        // Chris 2026-12-02: a recessed power and low-voltage box on the wall behind the TV.
+        ...(f.kind === 'tv' ? { wallBox: 'recessed power and low-voltage box behind the TV' } : {}),
+        ...(f.builtIn ? { builtIn: true } : {}),
       })),
+      fans: (p.plan.fans || []).map((f) => ({ room: f.room, cfm: f.cfm, to: 'outside' })),
       kitchenStations: (() => { const st = p.fixtures?.fixtures?.find((f) => f.kind === 'stations'); return st ? { fridge: st.fridge.map(R4), sink: st.sink.map(R4), range: st.range.map(R4), legs: st.legs.map(R4) } : null; })(),
     }],
+    // What the engine changed to meet code, what it flags for review, and how the design
+    // foundations agreed (US preference, design notes, feng shui, Japanese planning).
+    designRecord: {
+      repairs: [...(p.plan.repairs || []), ...(p.fixtures?.doorMoves || []).map((m) => ({ ...m, code: m.code || 'privacy (Chris 2026-12-02)' }))],
+      flags: (p.review?.flags || []).map((f) => ({ id: f.id, detail: f.detail, source: f.source })),
+      foundations: p.agreement ? { score: Math.round(p.agreement.score), practices: p.agreement.rows, conflicts: p.agreement.conflicts } : null,
+    },
   };
 }

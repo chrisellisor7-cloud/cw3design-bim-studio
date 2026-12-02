@@ -7,7 +7,9 @@
 import { HABITABLE_TYPES } from './program.mjs';
 import { aspect } from './geometry.mjs';
 
-export const WEIGHTS = { walks: 0.55, sightlines: 0.22, daylight: 0.13, proportion: 0.1 };
+// agreement: how many design foundations favor the plan's choices (foundations.mjs). Small on
+// purpose: it tips close calls between plans that already pass every gate (Chris, 2026-12-02).
+export const WEIGHTS = { walks: 0.5, sightlines: 0.2, daylight: 0.12, proportion: 0.1, agreement: 0.08 };
 export const IDEAL_ASPECT = 1.3;
 
 // 1 at 1:1.3, easing to 0.5 at a square room and 0.4 at the 1:1.62 cap.
@@ -18,7 +20,7 @@ export function proportionFit(r) {
 
 const band = (x, good, bad) => (x == null ? 0 : x <= good ? 1 : x >= bad ? 0 : 1 - (x - good) / (bad - good));
 
-export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtures = [] }) {
+export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtures = [], agreement = null }) {
   const walkParts = {
     hotCarry: band(meal.hotCarry, 15, 30),
     grocery: band(meal.grocery, 25, 45),
@@ -42,8 +44,9 @@ export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtur
   const daylight = 100 * avg(Object.values(light).map((d) => Math.min(1, d.df / d.target)));
   const propParts = Object.fromEntries(rooms.filter((r) => HABITABLE_TYPES.has(r.type)).map((r) => [r.name, proportionFit(aspect(r.rect))]));
   const proportion = 100 * avg(Object.values(propParts));
-  const total = WEIGHTS.walks * walks + WEIGHTS.sightlines * sightlines + WEIGHTS.daylight * daylight + WEIGHTS.proportion * proportion;
-  return { total, walks, sightlines, daylight, proportion, parts: { walkParts, sightParts, propParts } };
+  const agree = agreement ? agreement.score : 50;
+  const total = WEIGHTS.walks * walks + WEIGHTS.sightlines * sightlines + WEIGHTS.daylight * daylight + WEIGHTS.proportion * proportion + WEIGHTS.agreement * agree;
+  return { total, walks, sightlines, daylight, proportion, agreement: agree, parts: { walkParts, sightParts, propParts, agreement: agreement?.rows || [] } };
 }
 
 const avg = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);

@@ -51,7 +51,7 @@ function viewers(d, other) {
 }
 
 /** How exposed a toilet is through one bath door, for a hinge side. */
-export function toiletExposure(d, bath, other, toilet, rooms, hingeAt = d.hingeAt) {
+export function toiletExposure(d, bath, other, toilet, rooms, hingeAt = d.hingeAt, blockers = []) {
   const t = toilet.rect;
   const cx = (t.x0 + t.x1) / 2; const cy = (t.y0 + t.y1) / 2;
   const targets = [[t.x0, t.y0], [t.x1, t.y0], [t.x0, t.y1], [t.x1, t.y1], [cx, cy]];
@@ -71,6 +71,7 @@ export function toiletExposure(d, bath, other, toilet, rooms, hingeAt = d.hingeA
       const at = b0 + k * (b1 - b0);
       if (at < lo || at > hi) continue; // the wall blocks it
       if (leaf && cross(p, q, leaf[0], leaf[1])) continue; // the open door blocks it
+      if (blockers.some(([a, b]) => cross(p, q, a, b))) continue; // a privacy wall blocks it
       seen++;
       if (v.direct && i === 4) direct = true;
     }
@@ -93,13 +94,15 @@ export function bathPrivacy(bath, objs, plan, rooms) {
   const toilet = objs.find((o) => o.kind === 'toilet' && o.room === bath.name);
   const byName = Object.fromEntries(rooms.map((r) => [r.name, r]));
   if (!toilet) return { privacy: 1, direct: false, doors: [] };
+  // A privacy wall beside the toilet blocks views along both of its long faces.
+  const blockers = objs.filter((o) => o.kind === 'wcWall' && o.room === bath.name).flatMap(({ rect: r }) => [[[r.x0, r.y0], [r.x1, r.y1]], [[r.x0, r.y1], [r.x1, r.y0]]]);
   const out = [];
   let worst = 0; let direct = false;
   for (const d of screenedDoors(bath, plan, byName)) {
     const other = byName[d.rooms.find((n) => n !== bath.name)];
     const tc = d.seg.axis === 'h' ? (toilet.rect.x0 + toilet.rect.x1) / 2 : (toilet.rect.y0 + toilet.rect.y1) / 2;
     const near = Math.abs(tc - (d.c - d.w / 2)) <= Math.abs(tc - (d.c + d.w / 2)) ? 'lo' : 'hi';
-    const opts = ['lo', 'hi'].map((h) => ({ h, ...toiletExposure(d, bath, other, toilet, rooms, h) }));
+    const opts = ['lo', 'hi'].map((h) => ({ h, ...toiletExposure(d, bath, other, toilet, rooms, h, blockers) }));
     opts.sort((a, b) => (a.exposure - b.exposure) || ((a.h === near ? 0 : 1) - (b.h === near ? 0 : 1)));
     const best = opts[0];
     out.push({ door: d, hingeAt: best.h, exposure: best.exposure, direct: best.direct, other: other.name });

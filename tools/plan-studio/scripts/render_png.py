@@ -37,3 +37,16 @@ for r in L["rooms"]:
     w = max(p[0] for p in b)-min(p[0] for p in b); h = max(p[1] for p in b)-min(p[1] for p in b)
     if r["type"] != "hall": d.text(P(cx-2.5, cy+0.3), f'{r["name"]}\n{w:g} x {h:g}', fill="black")
 im.save(sys.argv[2]); print(im.size)
+# Optional bagua overlay (Chris, 2026-12-02): a 3 by 3 grid over the house, garage left out, rows
+# counted from the front door wall (the front is y = 0). Draw with --bagua.
+if "--bagua" in sys.argv:
+    H = [r for r in L["rooms"] if r["type"] != "garage"]
+    bx = [p[0] for r in H for p in r["boundary"]]; by = [p[1] for r in H for p in r["boundary"]]
+    gx0, gx1, gy0, gy1 = min(bx), max(bx), min(by), max(by)
+    names = [["knowledge", "career", "helpful people"], ["family", "center", "children"], ["wealth", "fame", "relationships"]]
+    for row in range(3):
+        for c in range(3):
+            x0 = gx0 + c*(gx1-gx0)/3; x1 = gx0 + (c+1)*(gx1-gx0)/3; y0 = gy0 + row*(gy1-gy0)/3; y1 = gy0 + (row+1)*(gy1-gy0)/3
+            d.rectangle([P(x0, y1), P(x1, y0)], outline="#8e44ad", width=2)
+            d.text(P(x0 + 0.4, y1 - 0.4), names[row][c], fill="#8e44ad")
+    im.save(sys.argv[2])
