@@ -330,6 +330,13 @@ export function bimScript(plan, { name } = {}) {
         p.flip_facing = o.swingDirection[0] * left[0] + o.swingDirection[1] * left[1] < 0;
         p.flip_hand = (o.hingePoint[0] - o.center[0]) * tdir[0] + (o.hingePoint[1] - o.center[1]) * tdir[1] > 0;
       }
+      if (o.kind === 'garage' && a) {
+        // A sectional door's panels and tracks go up and over on the side it opens to: the garage, never outside.
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const left = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+        const probe = [o.center[0] + left[0], o.center[1] + left[1]];
+        p.flip_facing = !lv.rooms.some((r) => inside(probe, r.boundary));
+      }
       if (o.kind === 'window') { L.push(line('window', p)); count.windows++; } else { L.push(line('door', p)); count.doors++; }
     }
   }
