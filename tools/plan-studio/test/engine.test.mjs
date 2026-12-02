@@ -10,7 +10,7 @@ import { createHouseModel } from '../engine/model.mjs';
 import { buildProgram, HABITABLE_TYPES } from '../engine/program.mjs';
 import { rect, aspect, sharedEdge, overlaps } from '../engine/geometry.mjs';
 import { generateOptions, buildPlan } from '../engine/generate.mjs';
-import { LIMITS } from '../engine/review.mjs';
+import { LIMITS, toiletsSeenFromFront } from '../engine/review.mjs';
 import { proportionFit, IDEAL_ASPECT } from '../engine/score.mjs';
 import { toCw3Plan2 } from '../engine/export.mjs';
 import { planSVG } from '../engine/svg.mjs';
@@ -177,4 +177,23 @@ test('foundations: agreement score, conflict list, two entries and the primary-b
   // Feng shui off: its rows drop out but gates and the plan are unchanged.
   const off = agreement(p, { fengShui: false, japanese: false });
   assert.ok(off.rows.every((r) => !r.agree.includes('feng shui') || r.agree.length > 1));
+});
+
+test('no bathroom opens onto the entry and no toilet is in view of the open front door (Chris 2026-12-02)', () => {
+  for (const template of ['two-story', 'gallery-ranch']) {
+    const res = generateOptions(createHouseModel({ template }), { count: 1, tries: 60, seed: 1 });
+    const p = res.options[0];
+    const ids = p.review.checks.filter((c) => c.id === 'bath-entry' || c.id === 'toilet-front-view');
+    assert.ok(ids.some((c) => c.id === 'toilet-front-view'), `${template}: the front door view is checked`);
+    assert.ok(ids.every((c) => c.ok), `${template}: ${ids.filter((c) => !c.ok).map((c) => c.detail).join('; ')}`);
+    const powder = p.plan.doors.find((d) => d.rooms.includes('Powder'));
+    if (powder) assert.ok(!powder.rooms.includes('Entry'), 'the powder room opens off the hall');
+  }
+  // A toilet straight inside the open front door, with no wall between, is in view.
+  const front = { exterior: true, kind: 'door', rooms: ['Entry', 'outside'], seg: { axis: 'h', at: 0, from: 0, to: 10 }, c: 5, w: 3, level: 0 };
+  const rooms = [{ name: 'Entry', rect: rect(0, 0, 10, 10) }];
+  const plan = { doors: [front], walls: [{ axis: 'h', at: 0, from: 0, to: 10, level: 0 }] };
+  assert.deepEqual(toiletsSeenFromFront(front, rooms, plan, [{ kind: 'toilet', room: 'Entry', rect: rect(4, 6, 6, 8.5), level: 0 }]), ['Entry']);
+  plan.walls.push({ axis: 'h', at: 5, from: 0, to: 10, level: 0 });
+  assert.deepEqual(toiletsSeenFromFront(front, rooms, plan, [{ kind: 'toilet', room: 'Entry', rect: rect(4, 6, 6, 8.5), level: 0 }]), []);
 });

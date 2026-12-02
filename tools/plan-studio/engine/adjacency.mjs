@@ -51,9 +51,9 @@ function twoStoryAdjacency() {
   return [
     // Main floor
     link('Garage', 'Mudroom', 'door', 'required', DOOR, 'Mudroom', 'Family entry: the garage opens into a service room, never a bedroom, dining or living room (A12).'),
-    link('Mudroom', 'Kitchen', 'door', 'required', DOOR, 'Mudroom', 'Family entry: garage to mudroom to kitchen (Chris 2026-12-02; meal test grocery route).'),
     link('Mudroom', 'Laundry', 'door', 'required', DOOR, 'Laundry', 'Laundry off the mudroom on the main floor (Chris 2026-12-02).'),
-    link('Pantry', 'Kitchen', 'door', 'required', DOOR, 'Pantry', '36 in pantry door for arms full of groceries (meal test).'),
+    link('Mudroom', 'Pantry', 'door', 'required', DOOR, 'Pantry', 'Family entry: garage to mudroom, then through a walk-through pantry to the kitchen, dropping groceries on the way (Chris 2026-12-02; meal test grocery route).'),
+    link('Pantry', 'Kitchen', 'open', 'required', 3.0, null, 'Walk-through pantry: a 36 in cased opening to the kitchen, so the door swings leave room for shelves (meal test).'),
     link('Kitchen', 'Dining', 'open', 'required', null, null, 'Kitchen and dining share an opening so the hot carry crosses no room (D6).'),
     link('Dining', 'Living', 'open', 'required', null, null, 'One open great room for the public zone.'),
     link('Entry', 'Hall', 'open', 'required', null, null, 'Guest entry: the hall starts at the foyer, circulation before rooms.'),
@@ -61,7 +61,9 @@ function twoStoryAdjacency() {
     link('Hall', 'Dining', 'open', 'required', 4.0, null, 'A second way from the hall into the great room, so the living room is never the only way to the kitchen (D11).'),
     link('Stair', 'Hall', 'open', 'required', null, null, 'The stair opens off the hall, with 36 in of clear floor at its foot (IRC R311.7.6).'),
     link('Hall', 'Office', 'door', 'required', DOOR, 'Office', 'Flex room with a door off the hall.'),
-    link('Entry', 'Powder', 'door', 'required', DOOR, 'Powder', 'Powder room for guests off the foyer.'),
+    link('Hall', 'Powder', 'door', 'required', DOOR, 'Powder', 'Powder room for guests off the back hall, out of sight of the front door (Chris 2026-12-02).'),
+    link('Entry', 'Powder', 'none', 'avoid', null, null, 'No bathroom as you walk in (Chris 2026-12-02).'),
+    link('Entry', 'Laundry', 'none', 'avoid', null, null, 'The laundry opens off the mudroom, not the foyer.'),
     // Upstairs
     link('Stairwell', 'Upper Hall', 'open', 'required', null, null, 'The stair arrives on the upper hall, with 36 in of clear floor at its top (IRC R311.7.6).'),
     link('Upper Hall', 'Bedroom 2', 'door', 'required', DOOR, 'Bedroom 2', 'Bedrooms open off the hall, never off another room (D11, A14).'),

@@ -75,7 +75,7 @@ function twoStoryProgram(brief) {
     spec('Hall', 'hall', 'circulation', 70, 40, 120, 3.5, `Main hall from the foyer and the stair to the great room and the office.`),
     spec('Stair', 'stair', 'circulation', 67, 55, 80, 6.5, `Switchback stair, IRC R311.7: risers 7.75 in or less, treads 10 in or more, 36 in wide, 6 ft 8 in headroom.`),
     spec('Powder', 'bath', 'private', 30, 24, 40, 5,
-      `Powder room for guests off the foyer: toilet and lavatory (NAHB 2025: 44 percent of new homes have a half bath).`, { objects: ['toilet', 'vanity'], half: true }),
+      `Powder room for guests off the back hall, out of sight of the front door (Chris 2026-12-02): toilet and lavatory (NAHB 2025: 44 percent of new homes have a half bath).`, { objects: ['toilet', 'vanity'], half: true }),
     spec('Pantry', 'pantry', 'service', 45, 24, 60, 4.5, `Walk-in pantry with a 36 in door off the kitchen (${DN}).`),
     spec('Kitchen', 'kitchen', 'public', 180, 140, 215, 11.5, `Kitchen across the back next to the mudroom; groceries come in from the garage (${DN}).`),
     spec('Dining', 'dining', 'public', 150, 110, 185, 10, `Open to the kitchen so the hot carry crosses no room (${FR} 4).`),

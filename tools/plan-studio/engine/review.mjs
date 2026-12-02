@@ -126,6 +126,19 @@ export function designReview(ctx) {
   const ext = plan.doors.filter((d) => d.exterior);
   const front = ext.find((d) => d.kind === 'door' && d.rooms[0] === 'Entry');
   add('front-door', 'The front door opens into the entry', front, front ? `${(front.w * 12).toFixed(0)} in front door` : 'none', SPEC);
+  // Bathrooms and the front door (Chris, 2026-12-02): "it's just plain weird having a bathroom right
+  // as you walk into the house", and with the front door left open passers-by could see the toilet.
+  // So no bath door opens onto the entry, and with the front door and every inside door open, no
+  // toilet can be seen from the walk outside the front door. Both are hard gates.
+  const CHRIS_FD = 'Chris 2026-12-02: no bathroom as you walk in, no toilet in view of the front door';
+  for (const b of house.filter((r) => r.type === 'bath' || r.type === 'pbath')) {
+    const onEntry = plan.doors.filter((d) => !d.exterior && d.rooms.includes(b.name) && d.rooms.some((n) => byName[n]?.name === 'Entry' || byName[n]?.type === 'entry'));
+    add('bath-entry', `${b.name} does not open onto the entry`, !onEntry.length, onEntry.length ? 'its door opens onto the entry' : 'opens off a hall or another room', CHRIS_FD);
+  }
+  if (front) {
+    const seen = toiletsSeenFromFront(front, rooms, plan, fixtures.fixtures || []);
+    add('toilet-front-view', 'No toilet can be seen from outside the open front door', !seen.length, seen.length ? `toilet in ${seen.join(', ')} is in view` : 'every toilet is out of view with all doors open', CHRIS_FD);
+  }
   const garIn = plan.doors.find((d) => d.rooms.includes('Garage') && d.rooms.includes('Mudroom'));
   const sideIn = ext.find((d) => d.kind === 'door' && d.rooms[0] === 'Mudroom');
   add('service-door', 'The garage or a side door opens into the mudroom', garIn || sideIn, garIn ? 'garage door into the mudroom' : sideIn ? 'side door into the mudroom' : 'none', SPEC);
@@ -236,3 +249,39 @@ export function designReview(ctx) {
 }
 
 const sharesLine = (g, w) => (w.seg.axis === 'h' ? Math.abs(g.y0 - w.seg.at) < 1e-6 || Math.abs(g.y1 - w.seg.at) < 1e-6 : Math.abs(g.x0 - w.seg.at) < 1e-6 || Math.abs(g.x1 - w.seg.at) < 1e-6) && (w.seg.axis === 'h' ? g.x0 < w.c && g.x1 > w.c : g.y0 < w.c && g.y1 > w.c);
+
+/** Toilets visible from outside the open front door, with every inside door open (worst case). */
+export function toiletsSeenFromFront(front, rooms, plan, fixtures) {
+  const L = front.level ?? 0;
+  const gaps = plan.doors.filter((d) => (d.level ?? 0) === L).map((d) => ({ axis: d.seg.axis, at: d.seg.at, lo: d.c - d.w / 2, hi: d.c + d.w / 2 }));
+  const segs = [];
+  for (const w of plan.walls.filter((x) => (x.level ?? 0) === L)) {
+    let parts = [[w.from, w.to]];
+    for (const g of gaps) if (g.axis === w.axis && Math.abs(g.at - w.at) < 1e-6) parts = parts.flatMap(([a, b]) => (g.hi <= a || g.lo >= b ? [[a, b]] : [[a, Math.max(a, g.lo)], [Math.min(b, g.hi), b]].filter(([u, v]) => v - u > 1e-6)));
+    for (const [a, b] of parts) segs.push(w.axis === 'h' ? [[a, w.at], [b, w.at]] : [[w.at, a], [w.at, b]]);
+  }
+  const blocked = (p, q) => segs.some(([a, b]) => segCross(p, q, a, b));
+  const entry = rooms.find((r) => r.name === 'Entry');
+  const out = entry && (front.seg.axis === 'h' ? (entry.rect.y0 >= front.seg.at - 1e-6 ? -1 : 1) : (entry.rect.x0 >= front.seg.at - 1e-6 ? -1 : 1));
+  const viewers = [];
+  for (const back of [1.5, 3, 6, 10]) for (let t = -1.5; t <= 1.5 + 1e-9; t += 0.75) {
+    const u = front.c + t; const v = front.seg.at + out * back;
+    viewers.push(front.seg.axis === 'h' ? [u, v] : [v, u]);
+  }
+  const seen = [];
+  for (const f of fixtures.filter((x) => x.kind === 'toilet' && x.rect && (x.level ?? 0) === L)) {
+    const r = f.rect; const c = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+    const targets = [c, [r.x0 + 0.1, r.y0 + 0.1], [r.x1 - 0.1, r.y0 + 0.1], [r.x0 + 0.1, r.y1 - 0.1], [r.x1 - 0.1, r.y1 - 0.1]];
+    if (viewers.some((p) => targets.some((q) => !blocked(p, q)))) seen.push(f.room);
+  }
+  return [...new Set(seen)];
+}
+
+function segCross(a, b, c, d) {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  const E = 1e-9;
+  if (((d1 > E && d2 < -E) || (d1 < -E && d2 > E)) && ((d3 > E && d4 < -E) || (d3 < -E && d4 > E))) return true;
+  const on = (p, q, r) => Math.min(p[0], q[0]) - E <= r[0] && r[0] <= Math.max(p[0], q[0]) + E && Math.min(p[1], q[1]) - E <= r[1] && r[1] <= Math.max(p[1], q[1]) + E;
+  return (Math.abs(d3) <= E && on(a, b, c)) || (Math.abs(d4) <= E && on(a, b, d));
+}

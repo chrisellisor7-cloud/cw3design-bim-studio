@@ -17,25 +17,29 @@
 import { rect } from '../geometry.mjs';
 import { designStair } from '../stair.mjs';
 
+// Trimmed 2026-12-02 (Chris: "Trim them") toward the 2,150 sf Pacific median: narrower service,
+// powder, foyer and office columns, a smaller loft, and 3 to 4 ft of the upstairs back band left
+// unbuilt past the loft.
 export const RANGES = {
   depth: [29, 29.5],              // house depth, both floors: deep enough for a 13.5 ft primary bedroom upstairs, shallow enough that the 8 ft main floor window heads light the great room
-  hallMain: [4, 4.25],           // main hall depth behind the foyer and stair (45 to 51 in)
-  service: [7.5, 8],             // laundry and mudroom column beside the garage
-  laundry: [5.5, 6],             // laundry depth: washer and dryer with 36 in in front
-  powderW: [6, 6.5],             // powder and pantry column: toilet and lavatory side by side on one wall need 6.5 ft (18 and 20 in to their centerlines)
-  powder: [5.5, 6],              // powder depth
-  foyer: [9, 9.5, 10],           // foyer width
-  office: [11, 11.5],            // office width; bedroom 3 above it is the same width (11 ft lets the queen bed clear the door swing)
+  hallMain: [4.25],              // main hall depth behind the foyer and stair (45 to 51 in)
+  service: [7.5],                 // mudroom and walk-through pantry column beside the garage
+  pantry: [4.5],                 // walk-through pantry between the mudroom and the kitchen
+  powderW: [6],                  // powder and pantry column; trimmed to 6 ft, the narrowest that passed every powder room check
+  powder: [6.5],                 // powder depth: 6.5 ft lets the toilet sit clear of the door and out of view; the laundry in front takes the rest of the band
+  foyer: [9, 9.5],               // foyer width
+  office: [10.5, 11],            // office width; bedroom 3 above it is the same width. At 10.5 ft about half the layouts find no queen bed spot clear of the door swing; those are rejected
   kitchen: [12, 12.5, 13],
   dining: [10.5, 11, 11.5],
   upperFront: [11.75, 12],     // upstairs front band depth (bedrooms 2 and 3, hall bath); at 11.5 ft or less an 11 ft bedroom 3 found no bed layout clear of the door and the egress window
   hallBath: [6, 6.5, 7],         // a 60 in tub across the front, toilet and lavatory along the side walls
   mech: [3.25, 3.5],             // mech closet: a 30 in door with 4 in returns needs 38 in
-  loft: [10.5, 11, 11.5, 12],
-  closet: [4.5, 5],
-  primaryBath: [8.5, 9, 9.5, 10],
+  loft: [10, 10.5],               // trimmed (Chris 2026-12-02: bring the two-story toward the 2,150 sf median)
+  upperCut: [3, 4],               // feet of the upstairs back band left unbuilt past the loft: a one-story roof over the kitchen or living room
+  closet: [4.5],
+  primaryBath: [8.5, 9],
   garageW: [22, 23],
-  garageD: [22, 23, 24],
+  garageD: [24],                 // 24 ft deep so the garage reaches the mudroom at the front of the house
 };
 
 export const UPPER_ORDERS = [
@@ -72,13 +76,16 @@ export function layout(params) {
   const placed = [];
   const put = (name, r, level) => placed.push({ name, rect: r, level });
 
-  // Main floor, front band: laundry and mudroom, powder and pantry, foyer, stair, office.
+  // Main floor, front band (Chris 2026-12-02: no bathroom as you walk in, no toilet in view of the
+  // front door). Service column: the mudroom off the garage at the front, then a walk-through pantry
+  // into the kitchen. Next column: the laundry off the mudroom, and the powder room behind it
+  // opening off the back hall, out of sight of the front door.
   const x1 = xS + p.service;
   const x2 = x1 + p.powderW;
-  put('Laundry', rect(xS, 0, x1, p.laundry), 0);
-  put('Mudroom', rect(xS, p.laundry, x1, F), 0);
-  put('Powder', rect(x1, 0, x2, p.powder), 0);
-  put('Pantry', rect(x1, p.powder, x2, F), 0);
+  put('Mudroom', rect(xS, 0, x1, F - p.pantry), 0);
+  put('Pantry', rect(xS, F - p.pantry, x1, F), 0);
+  put('Laundry', rect(x1, 0, x2, F - p.powder), 0);
+  put('Powder', rect(x1, F - p.powder, x2, F), 0);
   put('Entry', rect(x2, 0, s0, SD), 0);
   put('Stair', stair.rect, 0);
   put('Hall', rect(x2, SD, s0 + stair.width, F), 0);
@@ -107,8 +114,9 @@ export function layout(params) {
     ? [['Loft', p.loft], ['Primary Closet', p.closet], ['Primary Bath', p.primaryBath], ['Primary Bedroom', null]]
     : [['Primary Bedroom', null], ['Primary Bath', p.primaryBath], ['Primary Closet', p.closet], ['Loft', p.loft]];
   const fixedW = back.reduce((s, [, w]) => s + (w || 0), 0);
-  x = xS;
-  for (const [n, w0] of back) { const w = w0 ?? W - fixedW; put(n, rect(x, yB, x + w, D), 1); x += w; }
+  const cut = p.upperCut || 0;                  // the upstairs back band stops short of the house end at the loft
+  x = p.suite === 'loft-left' ? xS + cut : xS;
+  for (const [n, w0] of back) { const w = w0 ?? W - cut - fixedW; put(n, rect(x, yB, x + w, D), 1); x += w; }
 
   // Stair landings: 36 in of clear floor at the bottom (main hall) and at the top (stairwell strip
   // and upper hall), reserved before any door or object is placed.
