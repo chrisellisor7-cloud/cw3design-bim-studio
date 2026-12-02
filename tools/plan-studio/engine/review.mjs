@@ -6,6 +6,7 @@
 import { area, minDim, aspect, overlaps, width, depth } from './geometry.mjs';
 import { shortest, neighbors } from './graph.mjs';
 import { HEAD, RETURN, runDepth } from './openings.mjs';
+import { checkObjects } from './furnish.mjs';
 
 const FR = 'fundamentals report 2026-10-16';
 const DN = 'DESIGN-NOTES 2026-12-01';
@@ -148,12 +149,13 @@ export function designReview(ctx) {
     }
   }
   if (!swingHits) add('door-swing', 'No door swings into a fixture or another door', true, `${zones.length} door areas checked against ${bodies.length} fixtures`, `${FR} 2; ${SPEC}`);
-  for (const p of fixtures.problems) add(p.code === 'kitchen-fit' ? 'kitchen' : 'fixtures', p.detail, false, p.detail, FR);
-  const st = fixtures.fixtures.find((f) => f.kind === 'stations');
-  if (st) {
-    const [a, b, c] = st.legs;
-    add('work-triangle', 'Work triangle legs 4 to 9 ft, total 26 ft or less', [a, b, c].every((x) => x >= 4 && x <= 9) && a + b + c <= 26,
-      `fridge to sink ${a.toFixed(1)}, sink to range ${b.toFixed(1)}, range to fridge ${c.toFixed(1)} ft`, `${FR} 4 (NKBA)`);
+  for (const p of fixtures.problems) add(p.code === 'kitchen-fit' ? 'kitchen' : 'objects', p.detail, false, p.detail, FR);
+  // Every appliance, fixture, cabinet and piece of furniture: in its room, clear of halls, door
+  // swings, windows and each other, with its use space reachable; kitchen, laundry and bath rules.
+  const flags = [];
+  for (const c of checkObjects(rooms, plan, fixtures.fixtures)) {
+    if (c.flag) { if (!c.ok) flags.push({ id: c.id, rule: c.label, detail: c.detail, source: c.source }); continue; }
+    add(c.id, c.label, c.ok, c.detail, c.source);
   }
 
   // Windows.
@@ -181,5 +183,5 @@ export function designReview(ctx) {
   for (const p of plan.problems.filter((q) => !q.link)) add(p.code, p.detail, false, p.detail, SPEC);
 
   const failures = checks.filter((c) => !c.ok);
-  return { pass: failures.length === 0, checks, failures, heated };
+  return { pass: failures.length === 0, checks, failures, flags, heated };
 }

@@ -5,6 +5,7 @@ import { area, corners } from './geometry.mjs';
 import { HEAD } from './openings.mjs';
 
 const R4 = (v) => Math.round(v * 10000) / 10000;
+const box = (r) => [R4(r.x0), R4(r.y0), R4(r.x1), R4(r.y1)];
 const P = (axis, at, t) => (axis === 'h' ? [R4(t), R4(at)] : [R4(at), R4(t)]);
 
 export function toCw3Plan2(p, { label = '' } = {}) {
@@ -45,6 +46,17 @@ export function toCw3Plan2(p, { label = '' } = {}) {
       openings,
       porches,
       rooms: p.rooms.map((r) => ({ name: r.name, type: r.type, area: Math.round(area(r.rect) * 10) / 10, boundary: corners(r.rect).map(([x, y]) => [R4(x), R4(y)]) })),
+      // Every appliance, fixture, cabinet and piece of furniture, with the floor it covers (body),
+      // the floor its use needs (zones), the wall it stands on and the way it faces.
+      objects: (p.fixtures?.fixtures || []).filter((f) => f.rect).map((f, i) => ({
+        id: `F${i + 1}`, kind: f.kind, category: f.cat, room: f.room,
+        body: box(f.rect), facing: f.facing, tall: !!f.tall,
+        wall: f.run ? { axis: f.run.axis, at: R4(f.run.at), side: f.run.side } : null,
+        zones: f.zones.map((z) => ({ kind: z.kind, rect: box(z.rect), exclusive: !!z.exclusive, path: z.path !== false })),
+        ...(f.margin ? { sideClearance: box(f.margin) } : {}),
+        ...(f.vent ? { vent: { route: f.vent.route, lengthFt: R4(f.vent.length), ok: f.vent.ok } } : {}),
+      })),
+      kitchenStations: (() => { const st = p.fixtures?.fixtures?.find((f) => f.kind === 'stations'); return st ? { fridge: st.fridge.map(R4), sink: st.sink.map(R4), range: st.range.map(R4), legs: st.legs.map(R4) } : null; })(),
     }],
   };
 }

@@ -6,7 +6,7 @@ import { buildProgram } from './program.mjs';
 import { buildAdjacency } from './adjacency.mjs';
 import { layout, sampleParams } from './templates/gallery-ranch.mjs';
 import { buildOpenings } from './openings.mjs';
-import { placeFixtures } from './fixtures.mjs';
+import { placeFixtures } from './furnish.mjs';
 import { buildGraph } from './graph.mjs';
 import { designReview } from './review.mjs';
 import { mealTest, morningRush } from './walks.mjs';

@@ -23,6 +23,15 @@ for o in L["openings"]:
         hx, hy = o["hingePoint"]; sx, sy = o["swingDirection"]; tip = (hx+sx*o["width"], hy+sy*o["width"])
         d.line([P(hx,hy), P(*tip)], fill="#c0392b", width=2)
     else: d.line([P(*a), P(*b)], fill="#888", width=2)
+ZC = {"appliance": "#d35400", "fixture": "#2471a3", "casework": "#7d6608", "furniture": "#566573"}
+show_zones = "--zones" in sys.argv
+for o in L.get("objects", []):
+    c = ZC.get(o["category"], "#555")
+    if show_zones:
+        for z in o["zones"]:
+            x0, y0, x1, y1 = z["rect"]; d.rectangle([P(x0, y1), P(x1, y0)], outline=c if z["exclusive"] else "#bbbbbb")
+    x0, y0, x1, y1 = o["body"]; d.rectangle([P(x0, y1), P(x1, y0)], fill="#ffffff", outline=c, width=2)
+    d.text(P(x0 + 0.1, y1 - 0.15), o["kind"][:6], fill=c)
 for r in L["rooms"]:
     b = r["boundary"]; cx = sum(p[0] for p in b)/4; cy = sum(p[1] for p in b)/4
     w = max(p[0] for p in b)-min(p[0] for p in b); h = max(p[1] for p in b)-min(p[1] for p in b)

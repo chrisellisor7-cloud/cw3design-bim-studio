@@ -7,20 +7,20 @@ import { rect } from '../geometry.mjs';
 
 // The dimension choices the generator searches, in feet. Hall widths are 42 and 48 in.
 export const RANGES = {
-  front: [11.5, 12, 12.5],      // front band depth (bedrooms 2 and 3, hall bath, mech closet)
+  front: [11.5, 12],            // front band depth (bedrooms 2 and 3, hall bath, mech closet); 12.5 made bedrooms over 170 sf
   hall: [4],                    // hall width: 48 in, so the 36 in door at the hall's end keeps 4 in returns
-  back: [11.5, 12],             // back band depth (kitchen, dining, living); kitchen longest wall stays 11 to 12 ft
+  back: [12],                   // back band depth: living stays at least 12 ft the narrow way; 12.5 squeezed the kitchen side wall below the NKBA landings
   service: [9, 9.5, 10],        // service column width (office, laundry, mudroom, pantry)
-  entry: [6, 6.5],              // entry width
-  kitchen: [11, 11.5, 12],      // kitchen width
-  dining: [11, 11.5, 12, 12.5], // dining width
+  entry: [6],                   // entry width: 6.5 ft made the entry over 105 sf
+  kitchen: [13, 13.5],         // kitchen width: at 12.5 ft or less the side wall doors leave too little counter for the NKBA landings (measured: 0 of 53 plans fit)
+  dining: [10.5, 11, 11.5],     // dining width; kept narrow because the kitchen is 12 ft or more
   livingArea: [218, 225, 232], // target living area; bedroom widths are solved from it
   bedSplit: [0, 0.5, 1],        // how much wider bedroom 2 is than bedroom 3, ft
-  hallBath: [5.5, 6],           // a 5 ft bath cannot take a vanity clear of the door swing
-  mech: [3.5, 4],
-  primary: [14.5, 15, 15.5],    // primary suite width
+  hallBath: [6, 6.5],           // 6 ft so the vanity beside the tub clears the tub's 48 in clear floor
+  mech: [3.5],                  // 4 ft made the mech closet over its 48 sf cap
+  primary: [15, 15.5],          // primary suite width; 14.5 left the closet 3.5 ft wide (4 ft minimum)
   primaryBath: [10.5, 11],
-  laundry: [5.5, 6],            // 5.5 ft takes a washer and dryer with 3 ft in front
+  laundry: [5.5],               // 5.5 ft takes a washer and dryer with 3 ft in front; 6 ft left the pantry 4 ft wide
   mudroom: [5.5, 6],            // the pantry gets what is left of the service column
   garageW: [22, 23],
   garageD: [24],
@@ -60,8 +60,15 @@ export function layout(params) {
   // Fit: the back band (kitchen, dining, living) and the front band (bedrooms, hall bath, mech)
   // end at the same line, so solve the bedroom widths from the living room's target area.
   if (p.bed2 == null || p.bed3 == null) {
-    const living = Math.round((p.livingArea / B) * 4) / 4;
-    const beds = p.kitchen + p.dining + living - p.entry - p.hallBath - p.mech;
+    let living = Math.round((p.livingArea / B) * 4) / 4;
+    const others = p.kitchen + p.dining - p.entry - p.hallBath - p.mech;
+    // Keep the larger bedroom at or under 168 sf by giving up living width, but never below
+    // the 215 sf living minimum; the program check catches anything still over.
+    const bedCap = Math.floor((168 / F) * 4) / 4;
+    const livingMin = Math.ceil((215 / B) * 4) / 4;
+    const over = (others + living) / 2 + (p.bedSplit || 0) / 2 - bedCap;
+    if (over > 0) living = Math.max(livingMin, living - Math.ceil(over * 2 * 4) / 4);
+    const beds = others + living;
     const half = Math.round((beds / 2) * 4) / 4;
     p.bed2 = half + (p.bedSplit || 0) / 2;
     p.bed3 = beds - p.bed2;

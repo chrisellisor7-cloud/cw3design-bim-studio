@@ -1,0 +1,789 @@
+// The object layer: every appliance, cabinet, plumbing fixture and piece of furniture the plan
+// shows. Each object has a body (the floor it covers) and use zones (the floor its use needs: an
+// appliance door opening, a drawer, a chair pulled out, the space beside a bed, the clear floor in
+// front of a toilet). The generator places objects so that, by construction:
+//   - a body stays inside its own room, against a real wall (never across an opening), so cabinets
+//     cannot land in a hall;
+//   - no body or use zone touches a door's swing or approach, so every door opens fully;
+//   - no body sits in another object's use zone, and exclusive zones (appliance doors, chairs,
+//     the conversation area) overlap no other zone;
+//   - tall objects and the range do not sit across a window;
+//   - every room keeps a 36 in path between its doorways, and every use zone can be reached.
+// checkObjects() re-checks all of that on the finished plan for designReview, so a plan that
+// breaks any rule fails the gate. The inspector carries its own copy of these rules.
+//
+// Units are feet. Sources: FR = fundamentals report 2026-10-16 (NKBA, Panero and Zelnik, Neufert,
+// ICC A117.1); DN = DESIGN-NOTES 2026-12-01; IRC sections where named; CHOSEN = picked by Claude
+// where the documents give no number.
+
+import { rect, overlaps, subtractIntervals, edges, dist, width, depth, pointInRect } from './geometry.mjs';
+import { sideOf } from './openings.mjs';
+
+const IN = (x) => x / 12;
+
+// Object sizes: len runs along the wall, deep away from it.
+export const OBJECTS = {
+  // Kitchen. FR 4 (NKBA) and FR 2 sizes; door openings CHOSEN from common appliance data.
+  fridge: { len: 3, deep: 2.5, cat: 'appliance', tall: true, zone: { depth: 3, exclusive: true, why: 'fridge door, 36 in (CHOSEN)' } },
+  range: { len: 2.5, deep: 2, cat: 'appliance', noWindow: true, zone: { depth: 2, exclusive: true, why: 'oven door, 24 in (CHOSEN)' } },
+  dishwasher: { len: 2, deep: 2, cat: 'appliance', zone: { depth: IN(26), exclusive: true, why: 'dishwasher door, 26 in (CHOSEN)' } },
+  sink: { len: 3, deep: 2, cat: 'casework', zone: { depth: IN(21), exclusive: false, why: '21 in standing room (FR 4, NKBA)' } },
+  counter: { deep: 2, cat: 'casework', zone: { depth: IN(20), exclusive: false, why: 'drawer opening, 20 in (CHOSEN)' } },
+  island: { deep: 3, cat: 'casework', zone: { depth: IN(20), exclusive: false, why: 'drawer opening, 20 in (CHOSEN)' } },
+  // Laundry. Washer and dryer 27 in wide, 30 in deep plus 6 in behind for hoses and the vent (FR 2).
+  washer: { len: IN(27), deep: 3, cat: 'appliance', zone: { depth: 3, exclusive: true, why: 'front-load door and loading, 36 in (CHOSEN; FR 2 asks 30 by 48 in clear floor)' } },
+  dryer: { len: IN(27), deep: 3, cat: 'appliance', zone: { depth: 3, exclusive: true, why: 'dryer door and unloading, 36 in (CHOSEN)' } },
+  stack: { len: IN(27), deep: 3, cat: 'appliance', tall: true, zone: { depth: 3, exclusive: true, why: 'stacked washer and dryer doors, 36 in (CHOSEN)' } },
+  // Baths. NKBA recommended clearances (FR 4): 30 in clear in front of every fixture, toilet
+  // centerline 18 in to a side wall or fixture, lavatory centerline 20 in, double lavatories 36 in
+  // apart. Clear floors may overlap each other but not a door swing (FR 2, ICC A117.1).
+  toilet: { len: 2.5, deep: IN(29), side: IN(18) - 1.25, cat: 'fixture', zone: { depth: 2.5, exclusive: false, bath: true, why: '30 in clear in front (NKBA)' } },
+  tub: { len: 5, deep: 2.5, cat: 'fixture', clearLen: 4, zone: { depth: 2.5, exclusive: false, bath: true, why: '30 by 48 in clear floor in front of the tub, at either end (FR 2, ICC A117.1; code 21 in)' } },
+  shower: { len: 5, deep: 3.5, cat: 'fixture', zone: { depth: 2.5, exclusive: false, bath: true, why: '30 in clear at the entry (NKBA; code 24 in)' } },
+  vanity: { len: 2.5, deep: IN(21), side: IN(20) - 1.25, cat: 'fixture', zone: { depth: 2.5, exclusive: false, bath: true, why: '30 in clear in front (NKBA)' } },
+  vanity2: { len: 5, deep: IN(22), side: IN(20) - 1, cat: 'fixture', zone: { depth: 2.5, exclusive: false, bath: true, why: '30 in clear in front (NKBA)' } },
+  // Mechanical: 30 in working space in front of an air handler (IRC M1305.1); water heater 24 in.
+  airHandler: { len: 2.5, deep: 2.5, cat: 'appliance', tall: true, zone: { depth: 2.5, exclusive: false, why: '30 in working space (IRC M1305.1)' } },
+  waterHeater: { len: 2, deep: 2, cat: 'appliance', tall: true, zone: { depth: 2.5, exclusive: false, why: '30 in working space (IRC M1305.1)' } },
+  // Furniture. Sizes FR 2 (mattresses, Neufert and Panero); clearances FR 2 table.
+  queenBed: { len: 5, deep: IN(80) + 0.33, cat: 'furniture', bed: true, sides: 2, zone: { depth: 2, exclusive: false, why: 'bed foot 24 in, sides 24 in (FR 2 minimum)' } },
+  kingBed: { len: IN(76) + 0.33, deep: IN(80) + 0.33, cat: 'furniture', bed: true, sides: 2.5, zone: { depth: 2.5, exclusive: false, why: 'bed foot and sides 30 in (FR 2 comfortable)' } },
+  dresser: { len: 4, deep: IN(20), cat: 'furniture', tall: true, zone: { depth: 3, exclusive: false, why: 'drawers and dressing, 36 in (FR 2)' } },
+  dresser6: { len: 5, deep: IN(20), cat: 'furniture', tall: true, zone: { depth: 3, exclusive: false, why: 'drawers and dressing, 36 in (FR 2)' } },
+  sofa: { len: IN(83), deep: IN(37), cat: 'furniture', zone: { depth: 5, exclusive: true, path: false, why: 'coffee table at 18 in and seating group, 5 ft (FR 2; depth CHOSEN)' } },
+  desk: { len: 5, deep: 2.5, cat: 'furniture', zone: { depth: 3, exclusive: true, path: false, why: 'desk chair, 36 in (CHOSEN)' } },
+  rod: { deep: 2, cat: 'casework', zone: { depth: 2, exclusive: false, why: 'closet rod 24 in deep, 24 in to reach (FR 2 wardrobe module; reach CHOSEN)' } },
+  shelves: { deep: IN(16), cat: 'casework', zone: { depth: 2.5, exclusive: false, why: 'pantry shelves, 30 in to reach (CHOSEN)' } },
+  bench: { len: 3, deep: 1.5, cat: 'furniture', zone: { depth: 2, exclusive: false, why: 'sit and pull boots on, 24 in (CHOSEN)' } },
+  table6: { len: IN(59), deep: IN(35), cat: 'furniture', free: true, seat: 2, zone: { depth: IN(32), exclusive: true, why: 'chairs pulled out, 32 in to a wall (FR 2 minimum; 36 in recommended); the 24 in a seated diner takes is never on a path' } },
+};
+
+// Paths through rooms.
+export const PATH = { through: 1.5, reach: 1.0, why: '36 in path between doorways (FR 2); 24 in to reach a use zone (FR 2 minimum)' };
+
+// What each room holds, in placement order.
+const ROOM_OBJECTS = {
+  bath: ['tub', 'toilet', 'vanity'],
+  pbath: ['shower', 'vanity2', 'toilet'],
+  laundry: ['laundry'],
+  storage: ['airHandler'],
+  bed: ['queenBed', 'dresser'],
+  primary: ['kingBed', 'dresser6'],
+  living: ['sofa'],
+  dining: ['table6'],
+  office: ['desk'],
+  wic: ['rod'],
+  pantry: ['shelves'],
+  mudroom: ['bench'],
+};
+
+const inward = { front: [0, 1], back: [0, -1], left: [1, 0], right: [-1, 0] };
+const flip = { front: 'back', back: 'front', left: 'right', right: 'left' };
+
+/** Floor strip along a line: from t0 to t1, `deep` into the room, starting `off` ft from the line. */
+export function strip(run, t0, t1, deep, off = 0) {
+  const [ix, iy] = inward[run.side];
+  if (run.axis === 'h') { const a = run.at + iy * off; return rect(t0, a, t1, a + iy * deep); }
+  const a = run.at + ix * off;
+  return rect(a, t0, a + ix * deep, t1);
+}
+
+const within = (a, r) => a.x0 >= r.x0 - 1e-6 && a.x1 <= r.x1 + 1e-6 && a.y0 >= r.y0 - 1e-6 && a.y1 <= r.y1 + 1e-6;
+const onLine = (s, run) => s.axis === run.axis && Math.abs(s.at - run.at) < 1e-6;
+
+/** Wall runs of a room: its edges minus open connections and doorways. Only these hold objects. */
+export function wallRuns(room, plan) {
+  const runs = [];
+  for (const e of edges(room.rect)) {
+    const cuts = [];
+    for (const o of plan.opens) if ([o.a, o.b].includes(room.name) && onLine(o.seg, e)) cuts.push(o.gap);
+    for (const d of plan.doors) if (d.rooms.includes(room.name) && onLine(d.seg, e)) cuts.push([d.c - d.w / 2, d.c + d.w / 2]);
+    for (const [from, to] of subtractIntervals(e.from, e.to, cuts)) {
+      const ext = (plan.runsByRoom[room.name] || []).some((q) => onLine(q, e) && q.from < to - 1e-6 && from < q.to - 1e-6);
+      const wins = plan.windows.filter((w) => w.room === room.name && onLine(w.seg, e)).map((w) => [w.c - w.w / 2, w.c + w.w / 2]);
+      runs.push({ ...e, from, to, exterior: ext, wins });
+    }
+  }
+  return runs;
+}
+
+/** Build an object on a wall run (or an island face) with its body and use zones. */
+export function makeObject(room, kind, run, s, len, opts = {}) {
+  const spec = OBJECTS[kind];
+  const off = opts.off || 0;
+  const deep = opts.deep || spec.deep;
+  const body = strip(run, s, s + len, deep, off);
+  const zones = [];
+  const z = spec.zone;
+  // A tub's clear floor is 48 in long, at one end of the tub (opts.clearEnd 'lo' or 'hi').
+  const [z0, z1] = spec.clearLen ? (opts.clearEnd === 'hi' ? [s + len - spec.clearLen, s + len] : [s, s + spec.clearLen]) : [s, s + len];
+  zones.push({ kind: 'front', rect: strip(run, z0, z1, z.depth, off + deep), exclusive: z.exclusive, bath: !!z.bath, path: z.path !== false });
+  if (spec.bed) {
+    zones.push({ kind: 'side', rect: strip(run, s - spec.sides, s, deep, off), exclusive: false, path: true });
+    zones.push({ kind: 'side', rect: strip(run, s + len, s + len + spec.sides, deep, off), exclusive: false, path: true });
+  }
+  // Side room a toilet or lavatory needs to its centerline: kept free of other bodies.
+  const margin = spec.side ? strip(run, s - spec.side, s + len + spec.side, deep, off) : null;
+  const [ix, iy] = inward[run.side];
+  return { room: room.name, kind, cat: spec.cat, rect: body, zones, margin, run: { axis: run.axis, at: run.at, side: run.side }, s, len, off, deep, facing: [ix, iy], tall: !!spec.tall, noWindow: !!spec.noWindow };
+}
+
+/** A free-standing object (the dining table) with a zone all round it. */
+function makeFree(room, kind, x0, y0, rotate) {
+  const spec = OBJECTS[kind];
+  const [w, d] = rotate ? [spec.deep, spec.len] : [spec.len, spec.deep];
+  const body = rect(x0, y0, x0 + w, y0 + d);
+  const g = spec.zone.depth;
+  const ring = rect(x0 - g, y0 - g, x0 + w + g, y0 + d + g);
+  const sg = spec.seat || 0;
+  const seat = rect(x0 - sg, y0 - sg, x0 + w + sg, y0 + d + sg);
+  return { room: room.name, kind, cat: spec.cat, rect: body, zones: [{ kind: 'ring', rect: ring, exclusive: true, path: true, hole: body }, { kind: 'seats', rect: seat, exclusive: false, path: false, inner: true }], margin: null, run: null, facing: null, tall: false };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rules shared by placement and the final check.
+
+/** Door swing and approach areas, room by room. */
+const doorAreas = (plan, room) => plan.zones.filter((z) => z.room === room);
+
+/** Why an object cannot go where it is, against the room and the objects already placed; null if it fits. */
+export function clashOf(o, room, plan, placed) {
+  if (!within(o.rect, room.rect)) return `the ${o.kind} sticks out of ${room.name}`;
+  for (const z of o.zones) if (!within(z.rect, room.rect)) return `the ${o.kind}'s ${z.kind} space runs out of ${room.name}`;
+  if (o.margin && !within(o.margin, room.rect)) return `the ${o.kind} is too close to a side wall`;
+  for (const d of doorAreas(plan, room.name)) {
+    if (overlaps(d.rect, o.rect)) return `the ${o.kind} is in a door's ${d.kind} area`;
+    for (const z of o.zones) if (overlaps(d.rect, z.rect)) return `the ${o.kind}'s ${z.kind} space is in a door's ${d.kind} area`;
+  }
+  if (o.tall || o.noWindow) {
+    const wins = plan.windows.filter((w) => w.room === room.name);
+    for (const w of wins) {
+      if (!o.run || !onLine(w.seg, o.run)) continue;
+      if (w.c + w.w / 2 > o.s + 1e-6 && w.c - w.w / 2 < o.s + o.len - 1e-6) return `the ${o.kind} sits across a window`;
+    }
+  }
+  for (const p of placed) {
+    if (overlaps(p.rect, o.rect)) return `the ${o.kind} hits the ${p.kind}`;
+    if (p.margin && overlaps(p.margin, o.rect) || o.margin && overlaps(o.margin, p.rect)) return `the ${o.kind} is too close to the ${p.kind}`;
+    for (const z of o.zones) if (overlaps(z.rect, p.rect)) return `the ${p.kind} is in the ${o.kind}'s ${z.kind} space`;
+    for (const z of p.zones) if (overlaps(z.rect, o.rect)) return `the ${o.kind} is in the ${p.kind}'s ${z.kind} space`;
+    for (const a of o.zones) for (const b of p.zones) {
+      if (!overlaps(a.rect, b.rect)) continue;
+      if (a.exclusive || b.exclusive) return `the ${o.kind}'s ${a.kind} space overlaps the ${p.kind}'s ${b.kind} space`;
+    }
+  }
+  return null;
+}
+
+/** Points where people enter a room: each door and each open connection, `r` ft inside. */
+export function entries(room, plan, r) {
+  const pts = [];
+  const push = (seg, c) => {
+    const s = sideOf(seg, room.rect);
+    pts.push(seg.axis === 'h' ? [c, seg.at + s * r] : [seg.at + s * r, c]);
+  };
+  for (const d of plan.doors) if (d.rooms.includes(room.name) && d.kind !== 'garage') push(d.seg, d.c);
+  for (const o of plan.opens) {
+    if (![o.a, o.b].includes(room.name)) continue;
+    // A wide opening is entered anywhere along it: keep every point, as one group.
+    const group = [];
+    const s = sideOf(o.seg, room.rect);
+    for (let c = o.gap[0] + 0.5; c <= o.gap[1] - 0.5 + 1e-9; c += 0.5) group.push(o.seg.axis === 'h' ? [c, o.seg.at + s * r] : [o.seg.at + s * r, c]);
+    if (!group.length) group.push(o.seg.axis === 'h' ? [(o.gap[0] + o.gap[1]) / 2, o.seg.at + s * r] : [o.seg.at + s * r, (o.gap[0] + o.gap[1]) / 2]);
+    pts.push(group);
+  }
+  return pts.map((p) => (Array.isArray(p[0]) ? p : [p]));
+}
+
+const rectDist = (p, q) => Math.hypot(Math.max(q.x0 - p[0], 0, p[0] - q.x1), Math.max(q.y0 - p[1], 0, p[1] - q.y1));
+
+/**
+ * Walkable grid in a room for a person of half-width r: cell centers at least r from the walls and
+ * from every obstacle. Open connections count as walls here only where no opening is.
+ */
+export function grid(room, obstacles, r, step = 0.25) {
+  const R = room.rect;
+  const nx = Math.max(1, Math.round(width(R) / step));
+  const ny = Math.max(1, Math.round(depth(R) / step));
+  const free = new Uint8Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const p = [R.x0 + (i + 0.5) * step, R.y0 + (j + 0.5) * step];
+    if (p[0] - R.x0 < r - 1e-6 || R.x1 - p[0] < r - 1e-6 || p[1] - R.y0 < r - 1e-6 || R.y1 - p[1] < r - 1e-6) continue;
+    if (obstacles.some((q) => rectDist(p, q) < r - 1e-6)) continue;
+    free[j * nx + i] = 1;
+  }
+  const cellOf = (p) => [Math.min(nx - 1, Math.max(0, Math.floor((p[0] - R.x0) / step))), Math.min(ny - 1, Math.max(0, Math.floor((p[1] - R.y0) / step)))];
+  const nearAny = (ps) => { for (const p of ps) { const k = near(p); if (k >= 0) return k; } return -1; };
+  const near = (p) => {
+    // nearest free cell within half a foot of the point
+    const [ci, cj] = cellOf(p);
+    let best = -1; let bd = Infinity;
+    for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) {
+      const i = ci + di; const j = cj + dj;
+      if (i < 0 || j < 0 || i >= nx || j >= ny || !free[j * nx + i]) continue;
+      const c = [R.x0 + (i + 0.5) * step, R.y0 + (j + 0.5) * step];
+      const d2 = dist(c, p);
+      if (d2 <= 0.75 && d2 < bd) { bd = d2; best = j * nx + i; }
+    }
+    return best;
+  };
+  const flood = (start) => {
+    const seen = new Uint8Array(nx * ny);
+    if (start < 0) return seen;
+    const q = [start]; seen[start] = 1;
+    while (q.length) {
+      const k = q.pop(); const i = k % nx; const j = (k - i) / nx;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = i + di; const b = j + dj;
+        if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+        const kk = b * nx + a;
+        if (free[kk] && !seen[kk]) { seen[kk] = 1; q.push(kk); }
+      }
+    }
+    return seen;
+  };
+  const cellsIn = (z) => {
+    const out = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (!free[k]) continue;
+      if (pointInRect([R.x0 + (i + 0.5) * step, R.y0 + (j + 0.5) * step], z, 1e-6)) out.push(k);
+    }
+    return out;
+  };
+  return { near, nearAny, flood, cellsIn };
+}
+
+/** Room paths: a 36 in route between every pair of doorways, and every use zone in reach. */
+export function pathProblems(room, plan, objs) {
+  const out = [];
+  const bodies = objs.map((o) => o.rect);
+  const blocking = [...bodies, ...objs.flatMap((o) => o.zones.filter((z) => z.path === false).map((z) => z.rect))];
+  const pts = entries(room, plan, PATH.through);
+  if (pts.length >= 2) {
+    const g = grid(room, blocking, PATH.through);
+    const free = pts.map((grp) => grp.map((p) => g.near(p)).filter((k) => k >= 0));
+    if (free.some((ks) => !ks.length)) out.push(`a doorway into ${room.name} is blocked`);
+    else {
+      const seen = g.flood(free[0][0]);
+      // every other doorway must be reached; for a wide opening, any point along it will do
+      if (free.some((ks) => !ks.some((k) => seen[k]))) out.push(`no 36 in path joins every doorway of ${room.name}`);
+      else if (free[0].length > 1) { /* first group fine */ }
+    }
+  }
+  if (objs.length) {
+    const pr = entries(room, plan, PATH.reach);
+    const g = grid(room, bodies, PATH.reach);
+    const seen = new Uint8Array(0);
+    const floods = pr.flat().map((p) => g.flood(g.near(p)));
+    for (const o of objs) {
+      for (const z of o.zones) {
+        if (z.kind === 'ring') continue;
+        const cells = g.cellsIn(z.rect);
+        const ok = cells.some((k) => floods.some((f) => f[k]));
+        if (!ok) out.push(`the ${o.kind}'s ${z.kind} space in ${room.name} cannot be reached`);
+      }
+    }
+    void seen;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Placement.
+
+/** Every place an object of this kind could stand in the room, best first. */
+function candidates(room, kind, runs, plan) {
+  const spec = OBJECTS[kind];
+  const out = [];
+  if (spec.free) {
+    const R = room.rect; const g = spec.zone.depth;
+    for (const rot of [false, true]) {
+      const [w, d] = rot ? [spec.deep, spec.len] : [spec.len, spec.deep];
+      for (let x = R.x0 + g; x + w + g <= R.x1 + 1e-9; x += 0.5) for (let y = R.y0 + g; y + d + g <= R.y1 + 1e-9; y += 0.5) {
+        const o = makeFree(room, kind, x, y, rot);
+        const c = [(R.x0 + R.x1) / 2, (R.y0 + R.y1) / 2];
+        out.push({ o, rank: dist([x + w / 2, y + d / 2], c) });
+      }
+    }
+    return out.sort((a, b) => a.rank - b.rank).map((c) => c.o);
+  }
+  const lenFull = spec.len == null;
+  for (const run of runs) {
+    const runLen = run.to - run.from;
+    if (lenFull) {
+      if (runLen < 3) continue;
+      out.push({ o: makeObject(room, kind, run, run.from, runLen), rank: -runLen });
+      continue;
+    }
+    const pad = (spec.bed ? spec.sides : 0) + (spec.side || 0);
+    for (let s = run.from + pad; s + spec.len + pad <= run.to + 1e-9; s += 0.25) {
+      const o = makeObject(room, kind, run, s, spec.len);
+      if (spec.clearLen) out.push({ o: makeObject(room, kind, run, s, spec.len, { clearEnd: 'hi' }), rank: runLen * 10 + Math.min(s - run.from, run.to - s - spec.len) + 0.01 });
+      const mid = Math.abs(s + spec.len / 2 - (run.from + run.to) / 2);
+      // Beds and sofas center on long walls; baths fill end walls; the rest prefers corners.
+      let rank;
+      if (spec.bed || kind === 'sofa' || kind === 'desk') rank = mid - runLen * 2 + (run.wins.length && spec.bed ? 3 : 0);
+      else if (kind === 'tub' || kind === 'shower') rank = runLen * 10 + Math.min(s - run.from, run.to - s - spec.len);
+      else rank = Math.min(s - run.from, run.to - s - spec.len) - runLen * 0.1;
+      out.push({ o, rank });
+    }
+  }
+  void plan;
+  return out.sort((a, b) => a.rank - b.rank).map((c) => c.o);
+}
+
+/** Laundry: a side-by-side washer and dryer, or a stack when the wall is short. */
+function laundryCandidates(room, runs) {
+  const out = [];
+  const w = OBJECTS.washer.len;
+  for (const run of runs) {
+    for (let s = run.from; s + 2 * w <= run.to + 1e-9; s += 0.25) out.push({ pair: [makeObject(room, 'washer', run, s, w), makeObject(room, 'dryer', run, s + w, w)], rank: Math.min(s - run.from, run.to - s - 2 * w) });
+  }
+  for (const run of runs) {
+    for (let s = run.from; s + w <= run.to + 1e-9; s += 0.25) out.push({ pair: [makeObject(room, 'stack', run, s, w)], rank: 100 + Math.min(s - run.from, run.to - s - w) });
+  }
+  return out.sort((a, b) => a.rank - b.rank).map((c) => c.pair);
+}
+
+/** Depth-first search for a room's objects, with a cap on the work done. */
+function furnishRoom(room, list, plan, runs) {
+  const options = list.map((k) => (k === 'laundry' ? laundryCandidates(room, runs) : candidates(room, k, runs, plan).map((o) => [o])));
+  let budget = 40000; // 4000 ran out in 10.5 by 12 primary baths that do have a layout
+  let why = null;
+  const placed = [];
+  const go = (i) => {
+    if (i === options.length) {
+      const p = pathProblems(room, plan, placed);
+      if (p.length) { why = p[0]; return false; }
+      return true;
+    }
+    let tried = 0;
+    for (const group of options[i]) {
+      if (--budget < 0) return false;
+      const mine = [];
+      let bad = null;
+      for (const o of group) { bad = clashOf(o, room, plan, [...placed, ...mine]); if (bad) break; mine.push(o); }
+      if (bad) { why = bad; continue; }
+      placed.push(...mine);
+      if (go(i + 1)) return true;
+      placed.splice(placed.length - mine.length, mine.length);
+      // A dozen fitting places per object is plenty to try, except for the last object, whose
+      // places are only judged by the path check.
+      if (++tried >= (i === options.length - 1 ? 80 : 12)) break;
+    }
+    return false;
+  };
+  const ok = go(0);
+  return { ok, objects: ok ? placed : [], why };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kitchen: counters on the walls, an island when the room is deep enough, then the fridge, sink,
+// dishwasher and range placed by the NKBA landing, work triangle and aisle rules (FR 4).
+
+export const KITCHEN = {
+  aisle: 3.5, // 42 in work aisle, one cook (NKBA, FR 4)
+  islandAisle: 4, // 48 in (NKBA two-cook width) so an appliance door and the island's drawers never meet
+  walkway: 3, // 36 in walkway past the island (NKBA, FR 4)
+  island: { deep: 3, maxLen: 8 }, // CHOSEN
+  legs: [4, 9], total: 26, islandCut: 1, // NKBA, FR 4
+  frontage: IN(158), // total countertop frontage, 158 in (NKBA, FR 4)
+  // Landing (NKBA, FR 4): sink 24 in one side and 18 in the other, with a 36 in prep counter
+  // beside it, so 36 and 18 here; range 12 and 15 in; fridge 15 in on the handle side.
+  land: { sink: [3, 1.5], range: [1, 1.25], fridge: [1.25, 0] },
+  adjoin: 1, // where two landings meet, the longer plus 12 in (NKBA)
+  dwToSink: 3, // dishwasher edge within 36 in of the sink (NKBA)
+};
+
+function kitchenPieces(room, runs, plan) {
+  // No counter where a door swings or is approached, nor within 18 in of the 36 in path a person
+  // takes walking in through a door or a narrow opening.
+  const blocked = doorAreas(plan, room.name).map((z) => z.rect);
+  for (const grp of entries(room, plan, PATH.through)) {
+    if (grp.length > 12) continue; // a wide opening is entered anywhere along it
+    // 18 in plus 9 in more, so the 36 in path can turn out of the doorway into the aisle
+    const [x, y] = grp[Math.floor(grp.length / 2)];
+    const h = PATH.through + 0.75;
+    blocked.push(rect(x - h, y - h, x + h, y + h));
+  }
+  const pieces = [];
+  const ordered = [...runs].sort((u, v) => (v.exterior - u.exterior) || ((v.to - v.from) - (u.to - u.from)));
+  for (const run of ordered) {
+    const s2 = strip(run, run.from, run.to, 2 + OBJECTS.counter.zone.depth);
+    const cuts = [];
+    for (const z of blocked) if (overlaps(z, s2)) cuts.push(run.axis === 'h' ? [z.x0, z.x1] : [z.y0, z.y1]);
+    for (const p of pieces) if (overlaps(p.body, strip(run, run.from, run.to, 2))) cuts.push(run.axis === 'h' ? [p.body.x0, p.body.x1] : [p.body.y0, p.body.y1]);
+    for (const [a, b] of subtractIntervals(run.from, run.to, cuts)) {
+      if (b - a >= 2) pieces.push({ run, from: a, to: b, body: strip(run, a, b, 2), depth: 2, island: false });
+    }
+  }
+  const main = pieces.filter((p) => p.run.exterior).sort((u, v) => (v.to - v.from) - (u.to - u.from))[0] || pieces[0];
+  if (main) {
+    const span = main.run.axis === 'h' ? depth(room.rect) : width(room.rect);
+    const len = Math.min(KITCHEN.island.maxLen, main.to - main.from - 2);
+    const off = 2 + KITCHEN.islandAisle;
+    if (span >= off + KITCHEN.island.deep + KITCHEN.walkway && len >= 4) {
+      const mid = (main.from + main.to) / 2;
+      const [ix, iy] = inward[main.run.side];
+      const back = { axis: main.run.axis, at: main.run.at + (main.run.axis === 'h' ? iy : ix) * (off + KITCHEN.island.deep), side: flip[main.run.side], wins: [] };
+      const body = strip(back, mid - len / 2, mid + len / 2, KITCHEN.island.deep);
+      const reach = strip(back, mid - len / 2, mid + len / 2, KITCHEN.island.deep + KITCHEN.walkway, -KITCHEN.walkway);
+      const busy = pieces.some((p) => overlaps(strip(p.run, p.from, p.to, 2 + OBJECTS.counter.zone.depth), reach));
+      if (!busy && !blocked.some((z) => overlaps(z, body))) pieces.push({ run: back, from: mid - len / 2, to: mid + len / 2, body, depth: KITCHEN.island.deep, island: true });
+    }
+  }
+  return pieces;
+}
+
+/** Counter left free beside each appliance on its piece, and whether the landings hold. */
+export function landingOk(items, piece) {
+  // items: [{ kind, s, len }] on this piece, dishwasher counted as counter.
+  const apps = items.filter((x) => x.kind !== 'dishwasher').sort((a, b) => a.s - b.s);
+  if (!apps.length) return true;
+  const gaps = [];
+  for (let i = 0; i <= apps.length; i++) {
+    const lo = i === 0 ? piece.from : apps[i - 1].s + apps[i - 1].len;
+    const hi = i === apps.length ? piece.to : apps[i].s;
+    gaps.push(hi - lo);
+  }
+  // Try both orientations of every appliance's landing needs.
+  const n = apps.length;
+  for (let mask = 0; mask < 1 << n; mask++) {
+    const need = apps.map((a, i) => { const [p, q] = KITCHEN.land[a.kind] || [0, 0]; return mask & (1 << i) ? [q, p] : [p, q]; });
+    let ok = true;
+    for (let g = 0; g <= n && ok; g++) {
+      const left = g > 0 ? need[g - 1][1] : 0; // right-hand need of the appliance before the gap
+      const right = g < n ? need[g][0] : 0; // left-hand need of the appliance after it
+      const req = left > 0 && right > 0 ? Math.max(left, right) + KITCHEN.adjoin : Math.max(left, right);
+      if (gaps[g] < req - 1e-6) ok = false;
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+function frontPoint(o) {
+  const [ix, iy] = o.facing;
+  const t = o.s + o.len / 2;
+  const a = o.run.at + (o.run.axis === 'h' ? iy : ix) * (o.off + o.deep);
+  return o.run.axis === 'h' ? [t, a] : [a, t];
+}
+
+/** Length of segment p-q inside rectangle r. */
+function insideLen(p, q, r) {
+  let t0 = 0; let t1 = 1;
+  const d = [q[0] - p[0], q[1] - p[1]];
+  for (const [o, dd, lo, hi] of [[p[0], d[0], r.x0, r.x1], [p[1], d[1], r.y0, r.y1]]) {
+    if (Math.abs(dd) < 1e-12) { if (o < lo || o > hi) return 0; continue; }
+    let a = (lo - o) / dd; let b = (hi - o) / dd;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 >= t1) return 0;
+  }
+  return (t1 - t0) * Math.hypot(d[0], d[1]);
+}
+
+export function triangleOf(fr, sk, rg, islandRect) {
+  const F = frontPoint(fr); const S = frontPoint(sk); const R = frontPoint(rg);
+  const legs = [dist(F, S), dist(S, R), dist(R, F)];
+  const cut = islandRect ? Math.max(insideLen(F, S, islandRect), insideLen(S, R, islandRect), insideLen(R, F, islandRect)) : 0;
+  return { legs, cut, points: { fridge: F, sink: S, range: R } };
+}
+
+function placeKitchen(room, runs, plan) {
+  const pieces = kitchenPieces(room, runs, plan);
+  const frontage = pieces.reduce((s, p) => s + (p.to - p.from), 0);
+  if (!pieces.length) return { ok: false, why: 'no wall in the kitchen takes a counter' };
+  const island = pieces.find((p) => p.island);
+  // Appliances sit flush with the counter front, except a fridge deeper than the counter, which
+  // stands against the wall and projects past it.
+  const at = (kind, p, s, len) => makeObject(room, kind, p.run, s, len, { off: Math.max(0, p.depth - OBJECTS[kind].deep) });
+  const fridges = []; const sinks = []; const ranges = [];
+  for (const p of pieces) {
+    if (!p.island && p.to - p.from >= 3) { fridges.push({ p, s: p.from }); fridges.push({ p, s: p.to - 3 }); }
+    for (let s = p.from; s + 3 <= p.to + 1e-9; s += 0.5) sinks.push({ p, s });
+    for (let s = p.from; s + 2.5 <= p.to + 1e-9; s += 0.5) ranges.push({ p, s });
+  }
+  const found = [];
+  const withCounters = (cand) => withCountersFor(room, pieces, cand);
+  let why = 'no fridge, sink, dishwasher and range layout meets the landing, triangle and clearance rules';
+  for (const f of fridges) {
+    const fo = at('fridge', f.p, f.s, 3);
+    if (clashOf(fo, room, plan, [])) continue;
+    for (const k of sinks) {
+      if (k.p === f.p && k.s < f.s + 3 && f.s < k.s + 3) continue;
+      const so = at('sink', k.p, k.s, 3);
+      for (const dwS of [k.s - 2, k.s + 3]) {
+        if (dwS < k.p.from - 1e-6 || dwS + 2 > k.p.to + 1e-6) continue;
+        if (k.p === f.p && dwS < f.s + 3 && f.s < dwS + 2) continue;
+        const dw = at('dishwasher', k.p, dwS, 2);
+        const base = [fo, so, dw];
+        if (base.some((o, i) => clashOf(o, room, plan, base.slice(0, i)))) continue;
+        for (const r of ranges) {
+          const ro = at('range', r.p, r.s, 2.5);
+          const all = [...base, ro];
+          if (clashOf(ro, room, plan, base)) continue;
+          const tri = triangleOf(fo, so, ro, island ? island.body : null);
+          const [a, b, c] = tri.legs;
+          if (Math.min(a, b, c) < KITCHEN.legs[0] || Math.max(a, b, c) > KITCHEN.legs[1] || a + b + c > KITCHEN.total || tri.cut > KITCHEN.islandCut) continue;
+          let landOk = true;
+          for (const p of pieces) {
+            const items = all.filter((o) => o.run.at === p.run.at && o.run.axis === p.run.axis && o.run.side === p.run.side && o.s >= p.from - 1e-6 && o.s + o.len <= p.to + 1e-6).map((o) => ({ kind: o.kind, s: o.s, len: o.len }));
+            if (!landingOk(items, p)) { landOk = false; break; }
+          }
+          if (!landOk) { why = 'no layout leaves the NKBA landing counter beside the sink, range and fridge'; continue; }
+          // Prefer the sink under a window, the fridge toward the open side, and a short triangle.
+          const sinkWin = k.p.run.exterior;
+          const score = a + b + c + (sinkWin ? 0 : 6) + (k.p.island ? 3 : 0) + (r.p.island ? 2 : 0);
+          found.push({ score, all, tri });
+        }
+      }
+    }
+  }
+  found.sort((u, v) => u.score - v.score);
+  for (const cand of found.slice(0, 400)) {
+    const objs = withCounters(cand);
+    const bad = objs.map((o, i) => clashOf(o, room, plan, objs.filter((q, j) => j !== i && !sameRunTouching(q, o)))).find(Boolean);
+    if (bad) { why = bad; continue; }
+    const path = pathProblems(room, plan, objs);
+    if (path.length) { why = path[0]; continue; }
+    if (plan.kitchenWindows && !windowsFit(plan.kitchenWindows, room, plan.fullPlan, objs)) { why = 'the kitchen windows have no wall clear of the fridge and range'; continue; }
+    const counterLen = objs.filter((o) => o.kind === 'counter' || o.kind === 'island' || o.kind === 'dishwasher').reduce((s, o) => s + o.len, 0);
+    const stations = { room: room.name, kind: 'stations', ...cand.tri.points, legs: cand.tri.legs, frontage: counterLen, islandCut: cand.tri.cut };
+    return { ok: true, objects: objs, stations, frontage };
+  }
+  return { ok: false, why };
+}
+
+function withCountersFor(room, pieces, best) {
+  // Counters: what is left of each piece once the appliances are in.
+  const objs = [...best.all];
+  for (const p of pieces) {
+    const cuts = best.all.filter((o) => o.run.at === p.run.at && o.run.axis === p.run.axis && o.run.side === p.run.side && o.kind !== 'dishwasher' && o.kind !== 'sink').map((o) => [o.s, o.s + o.len]);
+    const sinkDw = best.all.filter((o) => o.run.at === p.run.at && o.run.axis === p.run.axis && o.run.side === p.run.side && (o.kind === 'dishwasher' || o.kind === 'sink')).map((o) => [o.s, o.s + o.len]);
+    // Counter left on a run, less any stretch that would sit in an appliance's door space on
+    // another wall (a corner fridge or range), so a drawer never meets an open appliance door.
+    const doorsOpen = best.all.flatMap((o) => o.zones.filter((z) => z.exclusive).map((z) => ({ o, z })));
+    const extra = [];
+    for (const { o, z } of doorsOpen) {
+      if (o.run.at === p.run.at && o.run.axis === p.run.axis && o.run.side === p.run.side) continue;
+      const band = strip(p.run, p.from, p.to, p.depth + OBJECTS.counter.zone.depth);
+      if (!overlaps(band, z.rect)) continue;
+      extra.push(p.run.axis === 'h' ? [z.rect.x0, z.rect.x1] : [z.rect.y0, z.rect.y1]);
+    }
+    for (const [a, b] of subtractIntervals(p.from, p.to, [...cuts, ...sinkDw, ...extra])) {
+      if (b - a < 0.25) continue;
+      objs.push(makeObject(room, p.island ? 'island' : 'counter', p.run, a, b - a, { deep: p.depth }));
+    }
+  }
+  return objs;
+}
+
+/** Where a kitchen window can go: on the sink if it can, else anywhere clear of tall units and the range. */
+function windowSpot(win, room, plan, objs, others = plan.windows.filter((w) => w !== win)) {
+  const ext = plan.runsByRoom[room.name] || [];
+  const blocked = (run, c) => objs.some((o) => (o.tall || o.noWindow) && o.run && onLine(run, o.run) && c + win.w / 2 > o.s + 1e-6 && c - win.w / 2 < o.s + o.len - 1e-6);
+  const free = (run, c) => c - win.w / 2 >= run.from + 1 - 1e-6 && c + win.w / 2 <= run.to - 1 + 1e-6 && !blocked(run, c)
+    && !plan.doors.some((d) => onLine(d.seg, run) && c - win.w / 2 < d.c + d.w / 2 + 0.5 && d.c - d.w / 2 - 0.5 < c + win.w / 2)
+    && !others.some((w) => onLine(w.seg, run) && c - win.w / 2 < w.c + w.w / 2 + 0.5 && w.c - w.w / 2 - 0.5 < c + win.w / 2);
+  const sink = objs.find((o) => o.kind === 'sink');
+  const tries = [];
+  if (sink) for (const run of ext) if (onLine(run, sink.run)) for (let d = 0; d <= 2; d += 0.25) tries.push([run, sink.s + sink.len / 2 + d], [run, sink.s + sink.len / 2 - d]);
+  for (const run of ext) for (let c = run.from + 1 + win.w / 2; c <= run.to - 1 - win.w / 2 + 1e-9; c += 0.25) tries.push([run, c]);
+  return tries.find(([run, c]) => free(run, c)) || null;
+}
+
+function windowsFit(wins, room, plan, objs) {
+  const placed = plan.windows.filter((w) => !wins.includes(w));
+  for (const win of wins) {
+    const hit = windowSpot(win, room, plan, objs, placed);
+    if (!hit) return false;
+    placed.push({ ...win, run: hit[0], seg: hit[0], c: hit[1] });
+  }
+  return true;
+}
+
+/** Move the kitchen's windows: the first onto the sink, the rest clear of tall units and the range. */
+function moveKitchenWindows(wins, room, plan, objs) {
+  const placed = plan.windows.filter((w) => !wins.includes(w));
+  for (const win of wins) {
+    const hit = windowSpot(win, room, plan, objs, placed);
+    if (!hit) return false;
+    const [run, c] = hit;
+    win.run = run; win.seg = { ...run, len: run.to - run.from }; win.c = c;
+    placed.push(win);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Dryer vent: IRC M1502.4.5.1, 35 ft developed length less 5 ft per 90 degree bend. The duct runs
+// out the wall behind the dryer when that wall is exterior; otherwise up through the ceiling and
+// out the roof (one story) or to the nearest exterior wall in the ceiling. Rise CHOSEN: 9 ft
+// ceiling, 4 ft of attic to the roof, outlet 1 ft up.
+
+export const VENT = { max: 35, bend: 5, ceiling: 9, attic: 4, outlet: 1 };
+
+export function dryerVent(dryer, plan, rooms, stories = 1) {
+  const back = dryer.run;
+  const behind = (plan.runsByRoom[dryer.room] || []).some((q) => onLine(q, back) && q.from <= dryer.s + 1e-6 && q.to >= dryer.s + dryer.len - 1e-6);
+  if (behind) return { route: 'through the wall behind the dryer', length: 0.5 + 0.5 + VENT.bend, ok: true };
+  const routes = [];
+  if (stories === 1) routes.push({ route: 'up through the ceiling and out the roof', length: 0.5 + VENT.bend + (VENT.ceiling - VENT.outlet) + VENT.attic });
+  // Nearest exterior wall of a heated room, through the ceiling.
+  const c = [dryer.rect.x0 + width(dryer.rect) / 2, dryer.rect.y0 + depth(dryer.rect) / 2];
+  for (const r of rooms) {
+    if (r.zone === 'garage') continue;
+    for (const run of plan.runsByRoom[r.name] || []) {
+      const t = Math.min(run.to, Math.max(run.from, run.axis === 'h' ? c[0] : c[1]));
+      const p = run.axis === 'h' ? [t, run.at] : [run.at, t];
+      const dx = Math.abs(p[0] - c[0]); const dy = Math.abs(p[1] - c[1]);
+      const bends = 3 + (dx > 1e-6 && dy > 1e-6 ? 1 : 0);
+      routes.push({ route: `through the ceiling to the ${r.name} outside wall`, length: 0.5 + (VENT.ceiling - VENT.outlet) + dx + dy + bends * VENT.bend });
+    }
+  }
+  routes.sort((a, b) => a.length - b.length);
+  const best = routes[0];
+  return best ? { ...best, ok: best.length <= VENT.max + 1e-6 } : { route: 'none', length: Infinity, ok: false };
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export function placeFixtures(rooms, plan, options = {}) {
+  const fixtures = [];
+  const problems = [];
+  for (const room of rooms) {
+    const runs = wallRuns(room, plan);
+    if (room.type === 'kitchen') {
+      // The window over the sink is placed with the sink, so it is left out while the kitchen is
+      // laid out and then centered on the sink (or kept clear of tall units and the range).
+      const sinkWins = plan.windows.filter((w) => w.room === room.name);
+      const planK = { ...plan, windows: plan.windows.filter((w) => !sinkWins.includes(w)), kitchenWindows: sinkWins, fullPlan: plan };
+      const k = placeKitchen(room, wallRuns(room, planK), planK);
+      if (k.ok) moveKitchenWindows(sinkWins, room, plan, k.objects);
+      if (!k.ok) {
+        problems.push({ code: 'kitchen-fit', room: room.name, detail: `Kitchen: ${k.why}.` });
+        continue;
+      }
+      const path = pathProblems(room, plan, k.objects);
+      if (path.length) problems.push({ code: 'objects', room: room.name, detail: `Kitchen: ${path[0]}.` });
+      fixtures.push(...k.objects, k.stations);
+      continue;
+    }
+    const list = ROOM_OBJECTS[room.type];
+    if (!list) continue;
+    const res = furnishRoom(room, list, plan, runs);
+    if (!res.ok) { problems.push({ code: 'objects', room: room.name, detail: `${room.name}: nothing fits without a clash (${res.why || 'no wall'}).` }); continue; }
+    fixtures.push(...res.objects);
+    for (const d of res.objects.filter((o) => o.kind === 'dryer' || o.kind === 'stack')) {
+      d.vent = dryerVent(d, plan, rooms, options.stories || 1);
+    }
+  }
+  return { fixtures, problems };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The final check, for designReview: every rule again on the finished plan.
+
+export function checkObjects(rooms, plan, fixtures) {
+  const out = [];
+  const add = (id, label, ok, detail, source) => out.push({ id, label, ok: !!ok, detail, source });
+  // A review flag: a design preference or recommendation the plan misses. It never fails the plan;
+  // it is listed for a person to look at and lowers the score.
+  const flag = (id, label, ok, detail, source) => out.push({ id, label, ok: !!ok, detail, source, flag: true });
+  const objs = fixtures.filter((f) => f.rect);
+  const byRoom = {};
+  for (const o of objs) (byRoom[o.room] ||= []).push(o);
+  const roomOf = Object.fromEntries(rooms.map((r) => [r.name, r]));
+  // Nothing in a hall or entry, and nothing outside its own room.
+  for (const o of objs) {
+    for (const r of rooms) {
+      if (r.name === o.room) continue;
+      if (overlaps(r.rect, o.rect)) add('object-room', `The ${o.kind} stays in ${o.room}`, false, `it reaches into ${r.name}`, 'Chris 2026-12-02');
+    }
+  }
+  for (const r of rooms.filter((q) => q.type === 'hall' || q.type === 'entry')) {
+    const inIt = objs.filter((o) => overlaps(o.rect, r.rect) || o.zones.some((z) => overlaps(z.rect, r.rect)));
+    add('hall-clear', `${r.name} is clear of furniture, casework and appliances`, !inIt.length, inIt.length ? inIt.map((o) => o.kind).join(', ') : 'clear', 'Chris 2026-12-02; FR 2');
+  }
+  // Clashes, room by room, in placement order.
+  let clashes = 0;
+  for (const [name, list] of Object.entries(byRoom)) {
+    const room = roomOf[name];
+    for (let i = 0; i < list.length; i++) {
+      // Kitchen counters, the sink and the dishwasher sit side by side on one run: check each
+      // against the objects that are not its run neighbours.
+      const others = list.filter((p, j) => j !== i && !(room.type === 'kitchen' && sameRunTouching(p, list[i])));
+      const why = clashOf(list[i], room, plan, others);
+      if (why) { clashes++; add('object-clash', `${name}: ${list[i].kind} clear of doors, windows and other objects`, false, why, 'Chris 2026-12-02; FR 2'); }
+    }
+    for (const p of pathProblems(room, plan, list)) { clashes++; add('object-path', `${name} keeps its paths open`, false, p, 'FR 2 (36 in route, 24 in access)'); }
+  }
+  add('object-clash', 'Every object is clear of door swings, halls, windows and the other objects', clashes === 0, `${objs.length} objects checked`, 'Chris 2026-12-02; FR 2');
+  // Rooms that must hold their objects.
+  for (const r of rooms) {
+    const need = r.type === 'kitchen' ? ['fridge', 'range', 'sink', 'dishwasher'] : (ROOM_OBJECTS[r.type] || []).flatMap((k) => (k === 'laundry' ? [] : [k]));
+    const have = new Set((byRoom[r.name] || []).map((o) => o.kind));
+    const missing = need.filter((k) => !have.has(k));
+    if (r.type === 'laundry' && !have.has('washer') && !have.has('stack')) missing.push('washer and dryer');
+    if (need.length || r.type === 'laundry') add('objects-present', `${r.name} holds its ${r.type === 'kitchen' ? 'appliances' : 'fixtures and furniture'}`, !missing.length, missing.length ? `missing ${missing.join(', ')}` : 'all placed', 'Chris 2026-12-02');
+  }
+  // Kitchen rules.
+  const st = fixtures.find((f) => f.kind === 'stations');
+  const k = rooms.find((r) => r.type === 'kitchen');
+  if (k && st) {
+    const [a, b, c] = st.legs;
+    add('work-triangle', 'Work triangle legs 4 to 9 ft, total 26 ft or less, not cut by the island', [a, b, c].every((x) => x >= KITCHEN.legs[0] - 1e-6 && x <= KITCHEN.legs[1] + 1e-6) && a + b + c <= KITCHEN.total + 1e-6 && st.islandCut <= KITCHEN.islandCut + 1e-6,
+      `fridge to sink ${a.toFixed(1)}, sink to range ${b.toFixed(1)}, range to fridge ${c.toFixed(1)} ft`, 'FR 4 (NKBA)');
+    flag('counter-frontage', 'At least 158 in of counter (NKBA recommendation)', st.frontage >= KITCHEN.frontage - 1e-6, `${(st.frontage * 12).toFixed(0)} in`, 'FR 4 (NKBA)');
+    const ko = byRoom[k.name] || [];
+    const runsKey = (o) => `${o.run.axis}|${o.run.at}|${o.run.side}`;
+    const groups = {};
+    for (const o of ko) (groups[runsKey(o)] ||= []).push(o);
+    let landOk = true;
+    for (const list of Object.values(groups)) {
+      // Each continuous stretch of counter on a line is a piece.
+      const sorted = [...list].sort((p, q) => p.s - q.s);
+      let piece = [];
+      const flush = () => {
+        if (!piece.length) return;
+        const pc = { from: piece[0].s, to: piece[piece.length - 1].s + piece[piece.length - 1].len };
+        if (!landingOk(piece.filter((o) => ['fridge', 'sink', 'range', 'dishwasher'].includes(o.kind)).map((o) => ({ kind: o.kind, s: o.s, len: o.len })), pc)) landOk = false;
+        piece = [];
+      };
+      for (const o of sorted) {
+        if (piece.length && o.s > piece[piece.length - 1].s + piece[piece.length - 1].len + 1e-6) flush();
+        piece.push(o);
+      }
+      flush();
+    }
+    add('landing', 'Landing counter beside the sink, range and fridge', landOk, 'sink 36 and 18 in, range 12 and 15 in, fridge 15 in, 12 in more where two meet', 'FR 4 (NKBA)');
+    const sink = ko.find((o) => o.kind === 'sink'); const dw = ko.find((o) => o.kind === 'dishwasher');
+    const gap = sink && dw && sink.run.at === dw.run.at && sink.run.axis === dw.run.axis ? Math.max(dw.s - (sink.s + sink.len), sink.s - (dw.s + dw.len), 0) : Infinity;
+    add('dishwasher', 'Dishwasher within 36 in of the sink', gap <= KITCHEN.dwToSink, gap === Infinity ? 'not on the sink run' : `${(gap * 12).toFixed(0)} in`, 'FR 4 (NKBA)');
+  }
+  // Laundry: the dryer vent.
+  for (const d of objs.filter((o) => o.kind === 'dryer' || o.kind === 'stack')) {
+    const v = d.vent || { ok: false, route: 'not checked', length: Infinity };
+    add('dryer-vent', `${d.room} dryer vents outside within 35 ft`, v.ok, `${v.route}, ${Number.isFinite(v.length) ? v.length.toFixed(1) + ' ft developed' : 'no route'}`, 'IRC M1502.4.5.1');
+  }
+  // Laundry next to a bedroom is a noise problem (FR 3): no shared wall.
+  for (const l of rooms.filter((r) => r.type === 'laundry')) {
+    const beds = rooms.filter((r) => (r.type === 'bed' || r.type === 'primary') && touches(r.rect, l.rect));
+    add('laundry-noise', `${l.name} shares no wall with a bedroom`, !beds.length, beds.length ? beds.map((b) => b.name).join(', ') : 'none', 'FR 3 noise zoning');
+  }
+  return out;
+}
+
+function sameRunTouching(p, q) {
+  if (!p.run || !q.run) return false;
+  if (p.run.axis !== q.run.axis || Math.abs(p.run.at - q.run.at) > 1e-6 || p.run.side !== q.run.side) return false;
+  return p.s <= q.s + q.len + 1e-6 && q.s <= p.s + p.len + 1e-6;
+}
+
+function touches(a, b) {
+  const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+  const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+  return (Math.abs(ox) < 1e-6 && oy > 1e-3) || (Math.abs(oy) < 1e-6 && ox > 1e-3);
+}
