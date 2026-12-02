@@ -8,6 +8,7 @@ import { shortest, neighbors } from './graph.mjs';
 import { HEAD, RETURN, runDepth, SLIDER_OPEN } from './openings.mjs';
 import { checkObjects, egressStrip } from './furnish.mjs';
 import { stairChecks } from './stair.mjs';
+import { garageSeparation } from './garage.mjs';
 
 const FR = 'fundamentals report 2026-10-16';
 const DN = 'DESIGN-NOTES 2026-12-01';
@@ -146,6 +147,8 @@ export function designReview(ctx) {
   const garIn = plan.doors.find((d) => d.rooms.includes('Garage') && d.rooms.includes('Mudroom'));
   const sideIn = ext.find((d) => d.kind === 'door' && d.rooms[0] === 'Mudroom');
   add('service-door', 'The garage or a side door opens into the mudroom', garIn || sideIn, garIn ? 'garage door into the mudroom' : sideIn ? 'side door into the mudroom' : 'none', SPEC);
+  // Garage to house separation: fire separation, the house door's specification and the step down.
+  checks.push(...garageSeparation(rooms, plan));
 
   // Doors: width, returns, swings.
   for (const d of plan.doors.filter((q) => q.kind === 'door' || q.kind === 'pocket')) {

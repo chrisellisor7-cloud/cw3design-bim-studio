@@ -8,6 +8,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { writeFileSync, existsSync } from 'node:fs';
+import { GARAGE_DROP_IN, GARAGE_FALL_IN_PER_FT } from './garage.mjs';
 
 export const MM_PER_FT = 304.8;
 const mm = (ft) => Math.round(ft * MM_PER_FT * 10) / 10;
@@ -22,8 +23,6 @@ const ROOF_SLOPE_DEG = +(Math.atan(5 / 12) * 180 / Math.PI).toFixed(2); // 5:12,
 const EAVE_FT = 1.5; // 18 in overhang
 // The garage slab sits 4 in below the house floor where it meets the house and falls 1/8 in a foot
 // toward the vehicle door, so spills run out (IRC R309.1; the step stays under R311.3.2's 7 3/4 in).
-const GARAGE_DROP_IN = 4;
-const GARAGE_FALL_IN_PER_FT = 0.125;
 
 const line = (id, params, ref) => `${ref ? `@${ref} = ` : ''}${id} ${JSON.stringify(params)}`;
 
@@ -236,7 +235,7 @@ export function bimScript(plan, { name } = {}) {
     const isDoor = o.kind !== 'window';
     const w = o.width, h = o.height || DEFAULT_HEIGHT[o.kind] || 6.833;
     let nm;
-    if (isDoor) nm = `${o.kind === 'garage' ? 'Garage door' : o.kind === 'slider' ? 'Sliding door' : o.kind === 'pocket' ? 'Pocket door' : 'Door'} ${fmtIn(w)} x ${fmtIn(h)}`;
+    if (isDoor) nm = `${o.kind === 'garage' ? 'Garage door' : o.kind === 'slider' ? 'Sliding door' : o.kind === 'pocket' ? 'Pocket door' : 'Door'} ${fmtIn(w)} x ${fmtIn(h)}${o.rating ? ', solid core, self-closing' : ''}`;
     else nm = `Window ${fmtIn(w)} x ${fmtIn(h)}, sill ${fmtIn(o.sill)}${o.tempered ? ', tempered' : ''}`;
     if (!openingTypes.has(nm)) {
       openingTypes.set(nm, isDoor

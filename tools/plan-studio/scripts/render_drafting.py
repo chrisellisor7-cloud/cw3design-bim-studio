@@ -590,6 +590,7 @@ def sheet_furniture(d, img, li, L, sheet_no, total_area, door_tags, win_tags):
         w = walls.get(o['wall'], {}); ext = w.get('exterior') or w.get('garage')
         typ = {'garage': 'OVERHEAD', 'slider': 'SLIDING GLASS', 'pocket': 'POCKET'}.get(o['kind'], 'EXT. SWING' if ext else 'SWING')
         if o['kind'] == 'door' and o.get('room') == 'Entry' and ext: typ = 'EXT. ENTRY'
+        if o.get('rating'): typ = 'S.C. SELF-CLOSE'
         row([num, f"{ftin(o['width'])} x {ftin(o.get('height', 6.667))}", typ, o.get('room', '')], dw)
     y += 16 * SS
     heading('WINDOW SCHEDULE')
@@ -615,7 +616,9 @@ def sheet_furniture(d, img, li, L, sheet_no, total_area, door_tags, win_tags):
     y += 8 * SS
     heading('NOTES')
     for n in ['1. EXTERIOR DIMENSIONS RUN TO THE OUTSIDE FACE OF', '   WALL AT THE ENDS, AND TO WALL AND OPENING', '   CENTERLINES BETWEEN.',
-              '2. ROOM SIZES ARE INSIDE CLEAR DIMENSIONS.', '3. CODE BASIS: 2023 ORSC. VERIFY ALL DIMENSIONS', '   IN THE FIELD.', '4. GENERATED DESIGN. NOT FOR CONSTRUCTION UNTIL', '   REVIEWED BY A LICENSED DESIGNER.']:
+              '2. ROOM SIZES ARE INSIDE CLEAR DIMENSIONS.', '3. CODE BASIS: 2023 ORSC. VERIFY ALL DIMENSIONS', '   IN THE FIELD.', '4. GENERATED DESIGN. NOT FOR CONSTRUCTION UNTIL', '   REVIEWED BY A LICENSED DESIGNER.',
+              ] + (['5. GARAGE TO HOUSE DOOR: 1 3/8 IN SOLID CORE,', '   SELF-CLOSING, SELF-LATCHING. 5/8 IN GYPSUM ON', '   THE GARAGE SIDE OF WALLS TO THE HOUSE.',
+              '6. GARAGE SLAB 4 IN BELOW THE FLOOR, SLOPED 1/8 IN', '   PER FT TO THE OVERHEAD DOOR.'] if any(r.get('type') == 'garage' for lv in plan.get('levels', []) for r in lv.get('rooms', [])) else []):
         d.text((x, y), n, font=F_SMALL, fill=INK); y += 17 * SS
     # title block
     tb = H_ - m - 190 * SS

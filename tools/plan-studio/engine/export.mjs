@@ -59,7 +59,7 @@ function levelOf(p, f, { elevation }) {
       const r = rooms.find((q) => q.name === (d.swingInto || d.rooms[0])).rect;
       const s = d.seg.axis === 'h' ? (r.y0 >= d.seg.at - 1e-6 ? 1 : -1) : (r.x0 >= d.seg.at - 1e-6 ? 1 : -1);
       const hinge = d.hingeAt === 'lo' ? d.c - d.w / 2 : d.c + d.w / 2;
-      openings.push({ ...base, height: HEAD, hingePoint: P(d.seg.axis, d.seg.at, hinge), swingDirection: d.seg.axis === 'h' ? [0, s] : [s, 0], ...(d.core ? { core: d.core } : {}), ...(d.lite ? { lite: d.lite, tempered: true } : {}) });
+      openings.push({ ...base, height: HEAD, hingePoint: P(d.seg.axis, d.seg.at, hinge), swingDirection: d.seg.axis === 'h' ? [0, s] : [s, 0], ...(d.core ? { core: d.core } : {}), ...(d.rating ? { rating: d.rating, stepDownIn: d.stepDownIn } : {}), ...(d.lite ? { lite: d.lite, tempered: true } : {}) });
     } else {
       // A pocket door slides into the wall beside it: pocket gives the cavity's two ends on the wall.
       openings.push({ ...base, height: d.kind === 'garage' ? 7.5 : HEAD, ...(d.pocket ? { pocket: [P(d.seg.axis, d.seg.at, d.pocket[0]), P(d.seg.axis, d.seg.at, d.pocket[1])] } : {}) });

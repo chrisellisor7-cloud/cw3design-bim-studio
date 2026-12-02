@@ -411,3 +411,33 @@ test('two-story sizes: primary bedroom at least 14 ft wide in every size mix, an
   let s = 3; const rand = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   for (let i = 0; i < 200; i++) { const p = twoStoryTpl.sampleParams(rand); if (p.office < 11) assert.ok(p.upperFront >= 12); }
 });
+
+import { garageSeparation, slabDropIn, STEP_MAX_IN } from '../engine/garage.mjs';
+
+test('garage separation gates: no garage door into a bedroom, the house door is specified, the step down is one riser', () => {
+  const g = { name: 'Garage', type: 'garage', zone: 'garage', level: 0, rect: rect(0, 0, 22, 24) };
+  const mud = { name: 'Mudroom', type: 'mudroom', level: 0, rect: rect(22, 0, 30, 10) };
+  const bed = { name: 'Bedroom 4', type: 'bed', level: 0, rect: rect(22, 10, 34, 22) };
+  const over = { name: 'Bonus', type: 'bonus', level: 1, rect: rect(0, 4, 22, 20) };
+  const vehicle = { kind: 'garage', exterior: true, rooms: ['Garage'], seg: { axis: 'h', at: 0 }, c: 11, w: 16 };
+  const door = (y, other) => ({ kind: 'door', rooms: ['Garage', other], seg: { axis: 'v', at: 22 }, c: y, w: 3 });
+  // The slab is 4 in down at the back wall and falls toward the vehicle door at the front.
+  assert.equal(slabDropIn(g, vehicle, [11, 24]), 4);
+  assert.equal(slabDropIn(g, vehicle, [11, 0]), 4 + 24 / 8);
+  const plan = { doors: [vehicle, door(5, 'Mudroom')], walls: [{ garage: true, exterior: false, level: 0 }], ceilings: [] };
+  const ok = garageSeparation([g, mud], plan);
+  assert.ok(ok.every((c) => c.ok), JSON.stringify(ok.filter((c) => !c.ok)));
+  assert.match(plan.doors[1].rating, /self-closing/);
+  assert.ok(plan.doors[1].stepDownIn <= STEP_MAX_IN);
+  const bad = garageSeparation([g, bed], { doors: [vehicle, door(12, 'Bedroom 4')], walls: [], ceilings: [] });
+  assert.ok(bad.some((c) => c.id === 'garage-sleeping' && !c.ok));
+  // A room above the garage puts a Type X ceiling on it.
+  const up = { doors: [vehicle], walls: [], ceilings: [] };
+  const c = garageSeparation([g, over], up);
+  assert.ok(c.some((x) => x.id === 'garage-ceiling' && x.ok));
+  assert.ok(up.ceilings.some((x) => x.room === 'Garage' && /Type X/.test(x.assembly)));
+  // A deep garage whose house door is far from the back wall steps down more than one riser.
+  const deep = { ...g, rect: rect(0, 0, 22, 40) };
+  const far = garageSeparation([deep, mud], { doors: [vehicle, door(1, 'Mudroom')], walls: [], ceilings: [] });
+  assert.ok(far.some((x) => x.id === 'garage-step' && !x.ok));
+});
