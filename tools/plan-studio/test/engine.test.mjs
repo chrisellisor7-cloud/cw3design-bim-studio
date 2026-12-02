@@ -343,3 +343,24 @@ test('a pocket door exports its cavity, builds as a sliding door and draws in bo
     assert.deepEqual(r.warnings, []);
   }
 });
+
+import { furnishedWalks } from '../engine/furnwalk.mjs';
+
+test('furnished walks: the daily routes are walked around the furniture on a 36 in path (Chris 2026-12-02)', () => {
+  for (const template of ['two-story', 'gallery-ranch']) {
+    const p = generateOptions(createHouseModel({ template }), { count: 1, tries: 60, seed: 3 }).options[0];
+    const fw = p.walks.furnished;
+    assert.ok(fw.rows.length >= 8, `${template}: routes walked`);
+    for (const r of fw.rows) {
+      assert.ok(r.empty > 0 && r.furnished > 0, `${template}: ${r.from} to ${r.to} has a route`);
+      assert.ok(r.furnished >= r.empty - 0.5, `${template}: furniture never shortens ${r.from} to ${r.to}`);
+    }
+    assert.ok(p.review.checks.some((c) => c.id === 'furnished-walk' && c.ok));
+    assert.ok(toCw3Plan2(p).designRecord.furnishedWalks.length === fw.rows.length);
+    // Fill the kitchen wall to wall: every route into it closes.
+    const k = p.rooms.find((r) => r.name === 'Kitchen');
+    const blocked = furnishedWalks(p.graph, p.rooms, p.plan, [...p.fixtures.fixtures, { room: 'Kitchen', kind: 'test', rect: k.rect, zones: [] }]);
+    assert.ok(blocked.rows.filter((r) => r.to === 'Kitchen' || r.from === 'Kitchen').every((r) => r.furnished == null));
+    assert.ok(blocked.flags.some((f) => /no 36 in walk/.test(f)));
+  }
+});

@@ -145,7 +145,13 @@ self.onmessage = async (e) => {
         label,
         score: { total: s.total, walks: s.walks, sightlines: s.sightlines, daylight: s.daylight },
         heated: Math.round(p.review.heated),
-        checks: p.review.checks.map((c) => ({ id: c.id, label: c.label, ok: !!c.ok, detail: c.detail || '', source: c.source || '', flag: !!c.flag })),
+        // Gates are the review's checks; preferences are its design preferences and the object flags.
+        checks: [
+          ...p.review.checks.map((c) => ({ id: c.id, label: c.rule || c.label || c.id, ok: !!c.ok, detail: c.detail || '', source: c.source || '', flag: false })),
+          ...(p.review.prefs || []).map((c) => ({ id: c.id, label: c.rule || c.id, ok: !!c.ok, detail: c.detail || '', source: c.source || '', flag: true })),
+          ...(p.review.flags || []).filter((f) => !f.preference).map((f) => ({ id: f.id, label: f.rule || f.id, ok: false, detail: f.detail || '', source: f.source || '', flag: true })),
+        ],
+        walks: (p.walks.furnished ? p.walks.furnished.rows : []).map((w) => ({ route: w.route, from: w.from, to: w.to, empty: w.empty, furnished: w.furnished })),
         svg: mods.svg.planSVG(p, { title: label + ': score ' + s.total.toFixed(1) + ' (walks ' + s.walks.toFixed(0) + ', sightlines ' + s.sightlines.toFixed(0) + ', daylight ' + s.daylight.toFixed(0) + ')' }),
         plan2: JSON.stringify(plan2, null, 2),
         bim: mods.bim.bimScript(plan2, { name: label }).script,
@@ -211,6 +217,12 @@ function done(msg) {
   render();
 }
 
+function ftin(ft) {
+  if (ft == null) return 'no route';
+  let f = Math.floor(ft); let i = Math.round((ft - f) * 12);
+  if (i === 12) { f += 1; i = 0; }
+  return `${f}'-${i}"`;
+}
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 // Inside the Claude artifact viewer a page saves files through its downloads capability; opened from
@@ -259,6 +271,10 @@ function render() {
       <details><summary>Code and design gates: all ${gates.length} passed</summary>
         <table><tr><th></th><th>Check</th><th>Result</th><th>Source</th></tr>
         ${gates.map((c) => `<tr><td class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'}</td><td>${esc(c.label)}</td><td>${esc(c.detail)}</td><td>${esc(c.source)}</td></tr>`).join('')}</table>
+      </details>
+      <details><summary>Daily walks with the furniture in</summary>
+        <table><tr><th>Route</th><th>From</th><th>To</th><th>Empty</th><th>Furnished</th></tr>
+        ${o.walks.map((w) => `<tr><td>${esc(w.route)}</td><td>${esc(w.from)}</td><td>${esc(w.to)}</td><td>${ftin(w.empty)}</td><td>${ftin(w.furnished)}</td></tr>`).join('')}</table>
       </details>
       <p class="rejects">Layouts thrown out, most common reasons: ${rej || 'none'}.</p>
     </div>`;

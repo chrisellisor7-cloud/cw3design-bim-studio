@@ -293,7 +293,40 @@ export function grid(room, obstacles, r, step = 0.25) {
     }
     return out;
   };
-  return { near, nearAny, flood, cellsIn };
+  const at = (k) => { const i = k % nx; return [R.x0 + (i + 0.5) * step, R.y0 + ((k - i) / nx + 0.5) * step]; };
+  // Walking distance from a set of start cells to every free cell, in ft: eight ways, no corner
+  // cutting past an obstacle. Unreached cells stay at Infinity.
+  const walk = (starts) => {
+    const D = new Float64Array(nx * ny).fill(Infinity);
+    const heap = [];
+    const push = (k, d) => { heap.push([d, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0]; const last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1; const r2 = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r2 < heap.length && heap[r2][0] < heap[m][0]) m = r2; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    for (const k of starts) if (k >= 0 && free[k]) { D[k] = 0; push(k, 0); }
+    const diag = step * Math.SQRT2;
+    while (heap.length) {
+      const [d, k] = pop();
+      if (d > D[k]) continue;
+      const i = k % nx; const j = (k - i) / nx;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const a = i + di; const b = j + dj;
+        if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+        const kk = b * nx + a;
+        if (!free[kk]) continue;
+        if (di && dj && (!free[j * nx + a] || !free[b * nx + i])) continue;
+        const nd = d + (di && dj ? diag : step);
+        if (nd < D[kk]) { D[kk] = nd; push(kk, nd); }
+      }
+    }
+    return D;
+  };
+  /** The reached cell nearest a point, from a distance field. */
+  const nearestReached = (D, p) => {
+    let best = -1; let bd = Infinity;
+    for (let k = 0; k < D.length; k++) if (D[k] < Infinity) { const d2 = dist(at(k), p); if (d2 < bd) { bd = d2; best = k; } }
+    return best;
+  };
+  return { near, nearAny, flood, cellsIn, walk, at, nearestReached };
 }
 
 /** Room paths: a 36 in route between every pair of doorways, and every use zone in reach. */

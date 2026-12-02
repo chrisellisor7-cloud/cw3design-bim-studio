@@ -13,6 +13,7 @@ import { placeFixtures } from './furnish.mjs';
 import { buildGraph } from './graph.mjs';
 import { designReview } from './review.mjs';
 import { mealTest, morningRush } from './walks.mjs';
+import { furnishedWalks } from './furnwalk.mjs';
 import { sightlines } from './sightlines.mjs';
 import { daylight } from './daylight.mjs';
 import { scorePlan } from './score.mjs';
@@ -98,13 +99,21 @@ export function buildPlan(model, params) {
   const main = floors[0];
   const meal = mealTest(graph, fixtures.fixtures);
   const rush = morningRush(graph);
+  // The same routes walked around the furniture (Chris 2026-12-02). A route the furniture closes is a
+  // hard failure, like a blocked doorway; one it only lengthens is scored.
+  const furnished = furnishedWalks(graph, rooms, plan, fixtures.fixtures);
+  const closed = furnished.rows.filter((r) => r.empty != null && r.furnished == null);
+  for (const r of closed) review.checks.push({ id: 'furnished-walk', rule: `With the furniture in, a 36 in walk from ${r.from} to ${r.to}`, ok: false, detail: 'no route', source: 'FR 2 (36 in route); Chris 2026-12-02' });
+  review.checks.push({ id: 'furnished-walk', rule: 'Every daily route still walks on a 36 in path with the furniture in', ok: !closed.length, detail: `${furnished.rows.length} routes walked`, source: 'FR 2 (36 in route); Chris 2026-12-02' });
+  if (closed.length) { review.pass = false; review.failures.push(...review.checks.filter((c) => c.id === 'furnished-walk' && !c.ok)); out.walks = { meal: null, rush: null, furnished }; return out; }
+  for (const f of furnished.flags) review.flags.push({ id: 'furnished-walk', rule: 'Furniture keeps the daily routes short', detail: f, source: 'Chris 2026-12-02 (furnished walk checks)' });
   const sight = sightlines(main.rooms, main.plan, main.fixtures);
   const light = daylight(rooms, plan);
-  out.walks = { meal, rush };
+  out.walks = { meal, rush, furnished };
   out.sight = sight;
   out.light = light;
   out.agreement = agreement({ rooms, plan, fixtures, sight, graph, options, northDeg: model.site?.northDeg ?? null, floors }, model.layers);
-  out.score = scorePlan({ meal, rush, sight, light, heated: review.heated, rooms, fixtures: fixtures.fixtures, agreement: out.agreement, prefs: review.prefs });
+  out.score = scorePlan({ meal, rush, furnished, sight, light, heated: review.heated, rooms, fixtures: fixtures.fixtures, agreement: out.agreement, prefs: review.prefs });
   // Tatami option: rank plans whose bedrooms and office come to whole tatami ahead of the rest.
   if (options.tatami) {
     const fit = tatamiFit(rooms);

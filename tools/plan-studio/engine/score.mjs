@@ -20,7 +20,7 @@ export function proportionFit(r) {
 
 const band = (x, good, bad) => (x == null ? 0 : x <= good ? 1 : x >= bad ? 0 : 1 - (x - good) / (bad - good));
 
-export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtures = [], agreement = null, prefs = [] }) {
+export function scorePlan({ meal, rush, furnished = null, sight, light, heated, rooms = [], fixtures = [], agreement = null, prefs = [] }) {
   const walkParts = {
     hotCarry: band(meal.hotCarry, 15, 30),
     grocery: band(meal.grocery, 25, 45),
@@ -29,6 +29,8 @@ export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtur
     morning: rush.a == null ? 0 : band(rush.a + rush.b + rush.c, 90, 160),
     guestApart: meal.guestSharesCarry.filter((n) => !['Kitchen', 'Dining'].includes(n)).length ? 0.5 : 1,
     clean: 1 - Math.min(1, (meal.flags.length + rush.flags.length) / 3),
+    // How little the furniture adds to the daily routes: 1 when it adds nothing, 0 at a fifth longer.
+    ...(furnished ? { furnished: Math.max(0, Math.min(1, (furnished.fit - 0.8) / 0.2)) } : {}),
   };
   const walks = 100 * avg(Object.values(walkParts));
   const sightParts = {

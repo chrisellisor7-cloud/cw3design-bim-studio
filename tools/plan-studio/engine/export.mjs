@@ -39,6 +39,8 @@ export function toCw3Plan2(p, { label = '' } = {}) {
     designRecord: {
       repairs: [...(p.plan.repairs || []), ...(p.fixtures?.doorMoves || []).map((m) => ({ ...m, code: m.code || 'privacy (Chris 2026-12-02)' }))],
       flags: (p.review?.flags || []).map((f) => ({ id: f.id, detail: f.detail, source: f.source })),
+      // The daily routes walked on a 36 in path, through the empty rooms and around the furniture, in ft.
+      furnishedWalks: (p.walks?.furnished?.rows || []).map((r) => ({ route: r.route, from: r.from, to: r.to, emptyFt: r.empty == null ? null : R4(r.empty), furnishedFt: r.furnished == null ? null : R4(r.furnished), through: r.path })),
       foundations: p.agreement ? { score: Math.round(p.agreement.score), practices: p.agreement.rows, conflicts: p.agreement.conflicts } : null,
     },
   };
