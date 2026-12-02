@@ -447,8 +447,8 @@ test('drafting sheets: one per level, every door and window tagged and scheduled
   const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
   const plan = toCw3Plan2(p, { label: 'test' });
   const { sheets, html } = draftingSheets(plan, { title: 'Two-story, test' });
-  assert.equal(sheets.length, plan.levels.length);
-  assert.deepEqual(sheets.map((s) => s.number), plan.levels.map((_, i) => `A-${101 + i}`));
+  assert.equal(sheets.length, plan.levels.length + 2);
+  assert.deepEqual(sheets.map((s) => s.number), [...plan.levels.map((_, i) => `A-${101 + i}`), 'A-201', 'A-202']);
   plan.levels.forEach((L, i) => {
     const svg = sheets[i].svg;
     assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
@@ -467,4 +467,28 @@ test('drafting sheets: one per level, every door and window tagged and scheduled
   assert.equal((html.match(/class="sheet"/g) || []).length, sheets.length);
   assert.equal(draftFtin(10.5), `10'-6"`);
   assert.equal(draftFtin(3.0417), `3'-0 1/2"`);
+});
+
+test('exterior elevations: four views on A-201 and A-202, every outside opening shown once, hipped 5:12 roof', async () => {
+  const { elevationScene, elevationSheets } = await import('../engine/elevations.mjs');
+  const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
+  const plan = toCw3Plan2(p, { label: 'test' });
+  const sc = elevationScene(plan);
+  // Every opening in an outside wall is drawn once, on the face that looks out.
+  const outside = plan.levels.flatMap((L) => L.openings.filter((o) => L.walls.find((w) => w.id === o.wall && (w.exterior || w.garage))));
+  const drawn = sc.faces.filter((f) => f.opening);
+  assert.ok(outside.length > 0);
+  for (const o of outside.filter((o) => o.kind === 'window')) assert.equal(drawn.filter((f) => f.opening === o).length, 1, `window ${o.id}`);
+  assert.ok(drawn.some((f) => f.opening.kind === 'garage'), 'garage door on an elevation');
+  // Ridge: the top plate, less the 18 in overhang's drop, plus 5:12 over half the narrower side of the top floor.
+  const top = plan.levels[plan.levels.length - 1];
+  const plate = top.elevation + top.wallHeight;
+  assert.ok(sc.zTop > plate + 3 && sc.zTop < plate + 12, `ridge ${sc.zTop}`);
+  for (const f of sc.faces.filter((f) => f.kind === 'roof')) for (const q of f.pts) assert.ok(q[2] <= sc.zTop + 1e-9 && q[2] >= 8.5, 'roof between the lower eaves and the ridge');
+  const sheets = elevationSheets(plan, { title: 'test', date: '2026-12-02' });
+  assert.deepEqual(sheets.map((s) => s.number), ['A-201', 'A-202']);
+  for (const [s, names] of [[sheets[0], ['FRONT ELEVATION', 'BACK ELEVATION']], [sheets[1], ['LEFT ELEVATION', 'RIGHT ELEVATION']]]) {
+    assert.ok(!/NaN|undefined|Infinity/.test(s.svg), `${s.number} has no bad numbers`);
+    for (const n of [...names, 'RIDGE', 'FIN. GRADE', 'ELEVATION NOTES', 'CW3DESIGN PLAN STUDIO']) assert.ok(s.svg.includes(n), `${s.number} ${n}`);
+  }
 });

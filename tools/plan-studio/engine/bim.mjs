@@ -20,7 +20,7 @@ const fmtIn = (ft) => {
 };
 const EPS = 1e-6;
 const ROOF_SLOPE_DEG = +(Math.atan(5 / 12) * 180 / Math.PI).toFixed(2); // 5:12, the common Pacific Northwest pitch
-const EAVE_FT = 1.5; // 18 in overhang
+export const EAVE_FT = 1.5; // 18 in overhang
 // The garage slab sits 4 in below the house floor where it meets the house and falls 1/8 in a foot
 // toward the vehicle door, so spills run out (IRC R309.1; the step stays under R311.3.2's 7 3/4 in).
 
@@ -120,7 +120,7 @@ export function unionLoops(polys, other = []) {
 }
 
 // Push each edge of a rectilinear loop out by its own distance (counter-clockwise loop: out is right of each edge).
-function offsetLoop(pts, dists) {
+export function offsetLoop(pts, dists) {
   const n = pts.length;
   const normal = (i) => { const a = pts[i], b = pts[(i + 1) % n]; const len = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / len, -(b[0] - a[0]) / len]; };
   return pts.map((p, i) => {

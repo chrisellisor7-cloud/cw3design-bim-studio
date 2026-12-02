@@ -5,12 +5,17 @@
 //
 //   draftingSheets(plan2, { title }) -> { sheets: [{ number, name, svg }], html }
 //
+// After the floor plans (A-101 up) come the exterior elevations, A-201 front and back and A-202
+// left and right, from elevations.mjs.
+//
 // html is one page with every sheet, set up so the browser's Print to PDF gives one sheet a page.
 // Conventions: cut walls heaviest, exterior poche solid and interior gray; doors open 90 degrees
 // with a thin swing arc and numbered circle tags; windows with lettered hexagon tags; stairs with
 // a break line at the cut plane and UP or DN with the riser count; three exterior dimension
 // strings a side with slash ticks; room tags, plan north, graphic scale, legend, door and window
 // schedules, notes and a title block. Sizes are in feet and inches.
+
+import { elevationSheets } from './elevations.mjs';
 
 const S = 30;                     // pixels per foot on the sheet
 const INK = '#141414';
@@ -501,6 +506,8 @@ export function draftingSheets(plan, opts = {}) {
       text(SHEET_W - m - 73, tb + 80, number, F.sheet);
     }
   });
+
+  sheets.push(...elevationSheets(plan, { title, date }));
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} drafting sheets</title>
 <style>@page { size: landscape; margin: 0.25in; } body { margin: 0; background: #ddd; font-family: ${FONT}; }
