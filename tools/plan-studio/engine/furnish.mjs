@@ -17,7 +17,8 @@
 // where the documents give no number.
 
 import { rect, overlaps, subtractIntervals, edges, dist, width, depth, pointInRect } from './geometry.mjs';
-import { sideOf } from './openings.mjs';
+import { sideOf, doorZones, centersAlong, RETURN } from './openings.mjs';
+import { bathPrivacy, screenedDoors } from './privacy.mjs';
 
 const IN = (x) => x / 12;
 
@@ -207,10 +208,18 @@ export function grid(room, obstacles, r, step = 0.25) {
   const ny = Math.max(1, Math.round(depth(R) / step));
   const free = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const p = [R.x0 + (i + 0.5) * step, R.y0 + (j + 0.5) * step];
-    if (p[0] - R.x0 < r - 1e-6 || R.x1 - p[0] < r - 1e-6 || p[1] - R.y0 < r - 1e-6 || R.y1 - p[1] < r - 1e-6) continue;
-    if (obstacles.some((q) => rectDist(p, q) < r - 1e-6)) continue;
+    const px = R.x0 + (i + 0.5) * step; const py = R.y0 + (j + 0.5) * step;
+    if (px - R.x0 < r - 1e-6 || R.x1 - px < r - 1e-6 || py - R.y0 < r - 1e-6 || R.y1 - py < r - 1e-6) continue;
     free[j * nx + i] = 1;
+  }
+  // Clear the cells within r of each obstacle, visiting only the cells near it.
+  for (const q of obstacles) {
+    const i0 = Math.max(0, Math.floor((q.x0 - r - R.x0) / step) - 1); const i1 = Math.min(nx - 1, Math.ceil((q.x1 + r - R.x0) / step) + 1);
+    const j0 = Math.max(0, Math.floor((q.y0 - r - R.y0) / step) - 1); const j1 = Math.min(ny - 1, Math.ceil((q.y1 + r - R.y0) / step) + 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = j * nx + i;
+      if (free[k] && rectDist([R.x0 + (i + 0.5) * step, R.y0 + (j + 0.5) * step], q) < r - 1e-6) free[k] = 0;
+    }
   }
   const cellOf = (p) => [Math.min(nx - 1, Math.max(0, Math.floor((p[0] - R.x0) / step))), Math.min(ny - 1, Math.max(0, Math.floor((p[1] - R.y0) / step)))];
   const nearAny = (ps) => { for (const p of ps) { const k = near(p); if (k >= 0) return k; } return -1; };
@@ -229,8 +238,9 @@ export function grid(room, obstacles, r, step = 0.25) {
   };
   const flood = (start) => {
     const seen = new Uint8Array(nx * ny);
-    if (start < 0) return seen;
-    const q = [start]; seen[start] = 1;
+    const starts = (Array.isArray(start) ? start : [start]).filter((k) => k >= 0);
+    if (!starts.length) return seen;
+    const q = [...starts]; for (const k of starts) seen[k] = 1;
     while (q.length) {
       const k = q.pop(); const i = k % nx; const j = (k - i) / nx;
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -275,7 +285,7 @@ export function pathProblems(room, plan, objs) {
     const pr = entries(room, plan, PATH.reach);
     const g = grid(room, bodies, PATH.reach);
     const seen = new Uint8Array(0);
-    const floods = pr.flat().map((p) => g.flood(g.near(p)));
+    const floods = [g.flood(pr.flat().map((p) => g.near(p)))]; // one flood from every doorway at once
     for (const o of objs) {
       for (const z of o.zones) {
         if (z.kind === 'ring') continue;
@@ -347,7 +357,11 @@ function laundryCandidates(room, runs) {
 }
 
 /** Depth-first search for a room's objects, with a cap on the work done. */
-function furnishRoom(room, list, plan, runs) {
+const PICK_FROM = 12; // bath layouts compared for toilet privacy (CHOSEN)
+
+function furnishRoom(room, list, plan, runs, pick = null) {
+  // With pick, up to PICK_FROM complete layouts are found and the one pick rates highest is kept.
+  const sols = [];
   const options = list.map((k) => (k === 'laundry' ? laundryCandidates(room, runs) : candidates(room, k, runs, plan).map((o) => [o])));
   let budget = 40000; // 4000 ran out in 10.5 by 12 primary baths that do have a layout
   let why = null;
@@ -356,7 +370,13 @@ function furnishRoom(room, list, plan, runs) {
     if (i === options.length) {
       const p = pathProblems(room, plan, placed);
       if (p.length) { why = p[0]; return false; }
-      return true;
+      if (!pick) return true;
+      // Keep layouts that differ in where the toilet is, so the pick has real choices.
+      const t = placed.find((o) => o.kind === 'toilet');
+      const key = t ? `${t.rect.x0},${t.rect.y0},${t.rect.x1},${t.rect.y1}` : '';
+      if (!sols.some((q) => q.key === key)) sols.push(Object.assign([...placed], { key }));
+      if (sols.length === 1) budget = Math.min(budget, 5000); // once one layout fits, look a little further for others
+      return sols.length >= PICK_FROM;
     }
     let tried = 0;
     for (const group of options[i]) {
@@ -375,6 +395,12 @@ function furnishRoom(room, list, plan, runs) {
     return false;
   };
   const ok = go(0);
+  if (pick) {
+    if (!sols.length) return { ok: false, objects: [], why };
+    let best = null;
+    for (const objs of sols) { const r = pick(objs); if (!best || r.value > best.value) best = { objs, ...r }; }
+    return { ok: true, objects: best.objs, picked: best };
+  }
   return { ok, objects: ok ? placed : [], why };
 }
 
@@ -650,9 +676,62 @@ export function dryerVent(dryer, plan, rooms, stories = 1) {
 
 // ---------------------------------------------------------------------------------------------
 
+/** Rate a bath's best layout for toilet privacy: higher is better, a direct view costs a full point. */
+function bathValue(room, plan, rooms) {
+  const pick = (objs) => { const pr = bathPrivacy(room, objs, plan, rooms); return { value: pr.privacy - (pr.direct ? 1 : 0), pr }; };
+  const res = furnishRoom(room, ROOM_OBJECTS[room.type], plan, wallRuns(room, plan), pick);
+  return res.ok ? res.picked.value : -Infinity;
+}
+
+/**
+ * Door placement for privacy (Chris, 2026-12-02): when the toilet would be in direct view, slide
+ * the bath door along its wall to the spot whose best layout hides the toilet, as long as the new
+ * swing and approach clear every other door's and the room on the other side still furnishes.
+ * Returns the moves made, for the repair log.
+ */
+function placeBathDoors(rooms, plan) {
+  const byName = Object.fromEntries(rooms.map((r) => [r.name, r]));
+  const moves = [];
+  for (const bath of rooms.filter((r) => r.type === 'bath' || r.type === 'pbath')) {
+    for (const d of screenedDoors(bath, plan, byName)) {
+      const before = bathValue(bath, plan, rooms);
+      if (before >= 0.9) continue;
+      const mine = doorZones(d, byName);
+      const isMine = (z) => mine.some((m) => m.room === z.room && m.rect.x0 === z.rect.x0 && m.rect.y0 === z.rect.y0 && m.rect.x1 === z.rect.x1 && m.rect.y1 === z.rect.y1);
+      const others = plan.zones.filter((z) => !isMine(z));
+      const other = byName[d.rooms.find((n) => n !== bath.name)];
+      const c0 = d.c;
+      let best = { c: c0, value: before };
+      // Every 6 in along the wall; the best layouts are checked against the room outside last.
+      const cands = [];
+      for (const c of centersAlong(d.seg, d.w, RETURN)) {
+        if (Math.abs(c - c0) < 1e-6 || Math.abs((c - c0) * 2 - Math.round((c - c0) * 2)) > 1e-6 || cands.some((q) => Math.abs(q.c - c) < 1e-6)) continue;
+        d.c = c;
+        const zs = doorZones(d, byName);
+        if (zs.some((z) => others.some((t) => t.room === z.room && overlaps(t.rect, z.rect)))) continue;
+        plan.zones = [...others, ...zs];
+        const v = bathValue(bath, plan, rooms);
+        if (v > before + 1e-6) cands.push({ c, value: v, zs });
+        if (v >= 0.999) break;
+      }
+      cands.sort((p, q) => q.value - p.value);
+      for (const k of cands) {
+        d.c = k.c;
+        plan.zones = [...others, ...k.zs];
+        if (!ROOM_OBJECTS[other.type] || furnishRoom(other, ROOM_OBJECTS[other.type], plan, wallRuns(other, plan)).ok) { best = k; break; }
+      }
+      d.c = best.c;
+      plan.zones = [...others, ...doorZones(d, byName)];
+      if (best.c !== c0) moves.push({ door: d.rooms.join(' to '), from: c0, to: best.c, reason: 'moved so the open door screens the toilet', source: 'Chris 2026-12-02 (privacy)' });
+    }
+  }
+  return moves;
+}
+
 export function placeFixtures(rooms, plan, options = {}) {
   const fixtures = [];
   const problems = [];
+  const doorMoves = placeBathDoors(rooms, plan);
   for (const room of rooms) {
     const runs = wallRuns(room, plan);
     if (room.type === 'kitchen') {
@@ -673,18 +752,81 @@ export function placeFixtures(rooms, plan, options = {}) {
     }
     const list = ROOM_OBJECTS[room.type];
     if (!list) continue;
-    const res = furnishRoom(room, list, plan, runs);
+    const isBath = room.type === 'bath' || room.type === 'pbath';
+    const pick = isBath ? (objs) => { const pr = bathPrivacy(room, objs, plan, rooms); return { value: pr.privacy - (pr.direct ? 1 : 0), pr }; } : null;
+    const res = furnishRoom(room, list, plan, runs, pick);
     if (!res.ok) { problems.push({ code: 'objects', room: room.name, detail: `${room.name}: nothing fits without a clash (${res.why || 'no wall'}).` }); continue; }
     fixtures.push(...res.objects);
+    if (isBath && res.picked) {
+      // Hinge each bath door on the side whose open leaf screens the toilet.
+      for (const x of res.picked.pr.doors) x.door.hingeAt = x.hingeAt;
+      const t = res.objects.find((o) => o.kind === 'toilet');
+      if (t) t.privacy = { score: res.picked.pr.privacy, direct: res.picked.pr.direct, doors: res.picked.pr.doors.map((x) => ({ from: x.other, hingeAt: x.hingeAt, exposure: x.exposure })) };
+    }
     for (const d of res.objects.filter((o) => o.kind === 'dryer' || o.kind === 'stack')) {
       d.vent = dryerVent(d, plan, rooms, options.stories || 1);
     }
   }
-  return { fixtures, problems };
+  return { fixtures, problems, doorMoves };
 }
 
 // ---------------------------------------------------------------------------------------------
 // The final check, for designReview: every rule again on the finished plan.
+
+// ---------------------------------------------------------------------------------------------
+// Plumbing code clearances (hard gates). 2026 Oregon Plumbing Specialty Code section 402.5
+// (2024 UPC basis): a water closet's centerline at least 15 in from a side wall or obstruction,
+// and at least 21 in of clear space in front of a water closet or lavatory. Shower size per UPC
+// 408.6 (finished interior at least 1024 sq in and able to hold a 30 in circle). The design zones
+// above keep NKBA's 30 in; these are the legal floors the plan may never go under.
+export const PLUMBING = { wcSide: IN(15), front: IN(21), showerArea: 1024, showerMin: IN(30) };
+
+/** Distances from an object to the nearest wall or other body: to each side of its centerline and in front of it. */
+export function fixtureClearances(o, room, others) {
+  const R = room.rect; const b = o.rect; const [ix, iy] = o.facing;
+  const bodies = others.filter((p) => p !== o && p.rect).map((p) => p.rect);
+  const span = (lo, hi, a0, a1) => hi > a0 + 1e-6 && lo < a1 - 1e-6;
+  if (o.run.axis === 'h') {
+    const c = (b.x0 + b.x1) / 2;
+    const band = bodies.filter((r) => span(r.y0, r.y1, b.y0, b.y1));
+    const left = c - Math.max(R.x0, ...band.filter((r) => r.x1 <= c + 1e-6).map((r) => r.x1));
+    const right = Math.min(R.x1, ...band.filter((r) => r.x0 >= c - 1e-6).map((r) => r.x0)) - c;
+    const ahead = bodies.filter((r) => span(r.x0, r.x1, b.x0, b.x1));
+    const front = iy > 0 ? Math.min(R.y1, ...ahead.filter((r) => r.y0 >= b.y1 - 1e-6).map((r) => r.y0)) - b.y1
+      : b.y0 - Math.max(R.y0, ...ahead.filter((r) => r.y1 <= b.y0 + 1e-6).map((r) => r.y1));
+    return { side: Math.min(left, right), front };
+  }
+  const c = (b.y0 + b.y1) / 2;
+  const band = bodies.filter((r) => span(r.x0, r.x1, b.x0, b.x1));
+  const lo = c - Math.max(R.y0, ...band.filter((r) => r.y1 <= c + 1e-6).map((r) => r.y1));
+  const hi = Math.min(R.y1, ...band.filter((r) => r.y0 >= c - 1e-6).map((r) => r.y0)) - c;
+  const ahead = bodies.filter((r) => span(r.y0, r.y1, b.y0, b.y1));
+  const front = ix > 0 ? Math.min(R.x1, ...ahead.filter((r) => r.x0 >= b.x1 - 1e-6).map((r) => r.x0)) - b.x1
+    : b.x0 - Math.max(R.x0, ...ahead.filter((r) => r.x1 <= b.x0 + 1e-6).map((r) => r.x1));
+  return { side: Math.min(lo, hi), front };
+}
+
+/** The plumbing code checks for one bath's fixtures: [{ ok, label, detail, source }]. */
+export function plumbingChecks(room, list) {
+  const out = [];
+  const inch = (ft) => `${Math.round(ft * 12)} in`;
+  for (const o of list) {
+    if (o.kind === 'toilet') {
+      const c = fixtureClearances(o, room, list);
+      out.push({ ok: c.side >= PLUMBING.wcSide - 1e-6, label: `${room.name}: toilet centerline at least 15 in from a wall or fixture`, detail: inch(c.side), source: '2026 OPSC 402.5 (2024 UPC)' });
+      out.push({ ok: c.front >= PLUMBING.front - 1e-6, label: `${room.name}: 21 in clear in front of the toilet`, detail: inch(c.front), source: '2026 OPSC 402.5 (2024 UPC)' });
+    } else if (o.kind === 'vanity' || o.kind === 'vanity2') {
+      const c = fixtureClearances(o, room, list);
+      out.push({ ok: c.front >= PLUMBING.front - 1e-6, label: `${room.name}: 21 in clear in front of the ${o.kind === 'vanity2' ? 'double vanity' : 'vanity'}`, detail: inch(c.front), source: '2026 OPSC 402.5 (2024 UPC)' });
+    } else if (o.kind === 'shower') {
+      // Finished interior: the body less a 2 in wall finish all round (CHOSEN allowance).
+      const w = width(o.rect) - IN(4); const d = depth(o.rect) - IN(4);
+      const area = w * d * 144;
+      out.push({ ok: area >= PLUMBING.showerArea && Math.min(w, d) >= PLUMBING.showerMin, label: `${room.name}: shower at least 1024 sq in and 30 in each way inside`, detail: `${inch(w)} by ${inch(d)}, ${Math.round(area)} sq in`, source: '2024 UPC 408.6 (Oregon amendment not yet confirmed)' });
+    }
+  }
+  return out;
+}
 
 export function checkObjects(rooms, plan, fixtures) {
   const out = [];
@@ -728,6 +870,16 @@ export function checkObjects(rooms, plan, fixtures) {
     const missing = need.filter((k) => !have.has(k));
     if (r.type === 'laundry' && !have.has('washer') && !have.has('stack')) missing.push('washer and dryer');
     if (need.length || r.type === 'laundry') add('objects-present', `${r.name} holds its ${r.type === 'kitchen' ? 'appliances' : 'fixtures and furniture'}`, !missing.length, missing.length ? `missing ${missing.join(', ')}` : 'all placed', 'Chris 2026-12-02');
+  }
+  // Toilet privacy: a preference (most people want privacy), so a review flag, never a gate.
+  for (const t of objs.filter((o) => o.kind === 'toilet' && o.privacy)) {
+    const pv = t.privacy;
+    const from = pv.doors.map((x) => `${Math.round(x.exposure * 100)}% of views from ${x.from} reach it`).join('; ') || 'no door to screen';
+    flag('bath-privacy', `${t.room}: the toilet is screened from the doorway by the open door`, !pv.direct, `${pv.direct ? 'in direct view through the open door' : 'screened'}; ${from}`, 'Chris 2026-12-02 (privacy preference)');
+  }
+  // Plumbing code clearances in every bath: hard gates.
+  for (const r of rooms.filter((q) => q.type === 'bath' || q.type === 'pbath')) {
+    for (const c of plumbingChecks(r, byRoom[r.name] || [])) add('plumbing-code', c.label, c.ok, c.detail, c.source);
   }
   // Kitchen rules.
   const st = fixtures.find((f) => f.kind === 'stations');

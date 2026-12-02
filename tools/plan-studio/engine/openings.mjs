@@ -51,7 +51,7 @@ function pairEdges(rooms) {
  * stretch of unbroken wall for furniture and fixtures, so corner positions come first, on the
  * preferred end, unless `middle` is asked for.
  */
-function centersAlong(seg, w, ret = RETURN, prefer = 'lo') {
+export function centersAlong(seg, w, ret = RETURN, prefer = 'lo') {
   const lo = seg.from + ret + w / 2;
   const hi = seg.to - ret - w / 2;
   if (hi < lo - 1e-9) return [];

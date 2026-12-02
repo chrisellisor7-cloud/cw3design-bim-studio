@@ -18,7 +18,7 @@ export function proportionFit(r) {
 
 const band = (x, good, bad) => (x == null ? 0 : x <= good ? 1 : x >= bad ? 0 : 1 - (x - good) / (bad - good));
 
-export function scorePlan({ meal, rush, sight, light, heated, rooms = [] }) {
+export function scorePlan({ meal, rush, sight, light, heated, rooms = [], fixtures = [] }) {
   const walkParts = {
     hotCarry: band(meal.hotCarry, 15, 30),
     grocery: band(meal.grocery, 25, 45),
@@ -34,7 +34,11 @@ export function scorePlan({ meal, rush, sight, light, heated, rooms = [] }) {
     kitchenWatch: sight.kitchenWatch,
     entryPrivacy: 1 - Math.min(1, sight.privateDoorsSeen.length / 2),
   };
-  const sightlines = 100 * avg(Object.values(sightParts));
+  // Toilet privacy through the open bath door (Chris, 2026-12-02): weighted heavily, counted twice.
+  const toilets = fixtures.filter((f) => f.kind === 'toilet' && f.privacy);
+  if (toilets.length) sightParts.bathPrivacy = Math.min(...toilets.map((t) => (t.privacy.direct ? 0 : t.privacy.score)));
+  const sightW = { entryView: 1, kitchenWatch: 1, entryPrivacy: 1, bathPrivacy: 2 };
+  const sightlines = 100 * Object.entries(sightParts).reduce((s, [k, v]) => s + v * (sightW[k] || 1), 0) / Object.keys(sightParts).reduce((s, k) => s + (sightW[k] || 1), 0);
   const daylight = 100 * avg(Object.values(light).map((d) => Math.min(1, d.df / d.target)));
   const propParts = Object.fromEntries(rooms.filter((r) => HABITABLE_TYPES.has(r.type)).map((r) => [r.name, proportionFit(aspect(r.rect))]));
   const proportion = 100 * avg(Object.values(propParts));

@@ -40,7 +40,7 @@ export function buildPlan(model, params) {
   out.walks = { meal, rush };
   out.sight = sight;
   out.light = light;
-  out.score = scorePlan({ meal, rush, sight, light, heated: review.heated, rooms });
+  out.score = scorePlan({ meal, rush, sight, light, heated: review.heated, rooms, fixtures: fixtures.fixtures });
   return out;
 }
 

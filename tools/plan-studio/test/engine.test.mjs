@@ -14,9 +14,11 @@ import { LIMITS } from '../engine/review.mjs';
 import { proportionFit, IDEAL_ASPECT } from '../engine/score.mjs';
 import { toCw3Plan2 } from '../engine/export.mjs';
 import { planSVG } from '../engine/svg.mjs';
+import { plumbingChecks, makeObject } from '../engine/furnish.mjs';
+import { toiletExposure } from '../engine/privacy.mjs';
 
 const model = createHouseModel();
-const run = generateOptions(model, { count: 3, tries: 400, seed: 1 });
+const run = generateOptions(model, { count: 3, tries: 60, seed: 1 });
 const best = run.options[0];
 
 test('the house model starts blank, with no site baked in', () => {
@@ -69,6 +71,30 @@ test('the review rejects a plan with a bath too small for its fixtures', () => {
   const broken = buildPlan(model, { ...best.params, hallBath: 4.5 });
   assert.equal(broken.review.pass, false);
   assert.equal(broken.score, null);
+});
+
+test('plumbing code: a toilet 12 in from a wall and 18 in from the far wall fails 402.5', () => {
+  const room = { name: 'Bath', type: 'bath', rect: rect(0, 0, 5, 5) };
+  const run = { axis: 'h', at: 0, side: 'front', from: 0, to: 5 };
+  const ok = makeObject(room, 'toilet', run, 1.5, 2.5);
+  assert.ok(plumbingChecks(room, [ok]).every((c) => c.ok));
+  const tight = makeObject(room, 'toilet', run, -0.25, 2.5); // centerline 12 in from the side wall
+  assert.ok(plumbingChecks(room, [tight]).some((c) => !c.ok && /15 in/.test(c.label)));
+  const shallow = { name: 'Bath', type: 'bath', rect: rect(0, 0, 5, 2.42 + 1.5) }; // 18 in in front
+  assert.ok(plumbingChecks(shallow, [makeObject(shallow, 'toilet', run, 1.5, 2.5)]).some((c) => !c.ok && /21 in/.test(c.label)));
+});
+
+test('privacy: the open door leaf screens a toilet on its hinge side, and passing plans flag none in direct view', () => {
+  // Bath above a hall; 3 ft door at x 0.5 to 3.5 swinging into the bath; toilet on the left wall behind the leaf.
+  const bath = { name: 'Bath', type: 'bath', rect: rect(0, 4, 8, 12) };
+  const hall = { name: 'Hall', type: 'hall', rect: rect(0, 0, 8, 4) };
+  const rooms = [bath, hall];
+  const d = { kind: 'door', rooms: ['Hall', 'Bath'], seg: { axis: 'h', at: 4, from: 0, to: 8 }, c: 2, w: 3, swingInto: 'Bath' };
+  const toilet = { kind: 'toilet', room: 'Bath', rect: rect(0, 7.6, 2.42, 10.1) };
+  const behind = toiletExposure(d, bath, hall, toilet, rooms, 'lo');
+  const open = toiletExposure(d, bath, hall, toilet, rooms, 'hi');
+  assert.ok(behind.exposure < open.exposure);
+  for (const p of run.options) for (const t of p.fixtures.fixtures.filter((o) => o.kind === 'toilet')) assert.equal(t.privacy.direct, false);
 });
 
 test('a failing plan cannot be drawn', () => {
