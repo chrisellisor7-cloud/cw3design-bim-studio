@@ -1,8 +1,8 @@
 <p align="center">
-  <img alt="BIMCraft" src="assets/app-icon/bimcraft.svg" width="128">
+  <img alt="Cw3Design BIM Studio" src="assets/app-icon/bimcraft.svg" width="128">
 </p>
 
-<h1 align="center">BIMCraft</h1>
+<h1 align="center">Cw3Design BIM Studio</h1>
 
 <p align="center">
   <b>Building information modeling; an open-source, clean-room take on the Autodesk Revit workflow, rebuilt in pure Rust.</b>
@@ -12,7 +12,7 @@
   Model a building the way Revit does: levels, walls, doors and windows, floors and ceilings, rooms, columns, stairs,
   ramps and railings, roofs and shafts that know about each other. Draw plans, sections, elevations and a 3D view from them, lay them out on sheets, and read and
   write IFC. Every action is a command, so agents can drive it as well as you can.<br>
-  <i>By IPedrax.</i>
+  <i>By Cw3Design Studio. Based on BIMCraft by IPedrax, used under the MIT / Apache-2.0 licenses; see NOTICE and the license files.</i>
 </p>
 
 <p align="center">
