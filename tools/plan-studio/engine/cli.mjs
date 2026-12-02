@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generate plan options from a blank house model and write, for each passing option, its
-// cw3-plan/2 JSON, its drawing, and its review. Usage:
+// cw3-plan/2 JSON, its drawing, its drafting sheets (option-N-drafting.html and one SVG a level) and its review. Usage:
 //   node engine/cli.mjs <out-dir> [--template two-story|gallery-ranch] [--count 3] [--tries 600] [--seed 1]
 //        [--genkan] [--engawa] [--tatami] [--fireplace] [--north <degrees clockwise from plan up>]
 //        [--bim] [--bimcraft <path to bimcraft-cli>]
@@ -15,6 +15,7 @@ import { generateOptions } from './generate.mjs';
 import { toCw3Plan2 } from './export.mjs';
 import { planSVG } from './svg.mjs';
 import { bimScript, buildModel } from './bim.mjs';
+import { draftingSheets } from './drafting.mjs';
 
 const args = process.argv.slice(2);
 const tIdx = args.indexOf('--template');
@@ -40,6 +41,11 @@ res.options.forEach((p, i) => {
   const n = i + 1;
   const label = `Option ${n}`;
   writeFileSync(join(out, `option-${n}.cw3-plan2.json`), JSON.stringify(toCw3Plan2(p, { label }), null, 2));
+  { // human copy: standard drafting sheets, one per level, in a page that prints to PDF
+    const d = draftingSheets(toCw3Plan2(p, { label }), { title: `${template || "two-story"}, ${label}` });
+    writeFileSync(join(out, `option-${n}-drafting.html`), d.html);
+    for (const s of d.sheets) writeFileSync(join(out, `option-${n}-${s.number.replace('-', '')}.svg`), s.svg);
+  }
   writeFileSync(join(out, `option-${n}.svg`), planSVG(p, { title: `${label}: score ${p.score.total.toFixed(1)} (walks ${p.score.walks.toFixed(0)}, sightlines ${p.score.sightlines.toFixed(0)}, daylight ${p.score.daylight.toFixed(0)})` }));
   writeFileSync(join(out, `option-${n}.review.json`), JSON.stringify({ pass: p.review.pass, checks: p.review.checks, walks: p.walks, sight: { ...p.sight, entryPoint: undefined }, light: p.light, score: p.score, params: p.params }, null, 2));
   const entry = { option: n, score: p.score, heated: Math.round(p.review.heated), params: p.params };

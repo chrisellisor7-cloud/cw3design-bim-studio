@@ -16,6 +16,7 @@ import { toCw3Plan2 } from '../engine/export.mjs';
 import { planSVG } from '../engine/svg.mjs';
 import { plumbingChecks, makeObject } from '../engine/furnish.mjs';
 import { toiletExposure } from '../engine/privacy.mjs';
+import { draftingSheets, ftin as draftFtin } from '../engine/drafting.mjs';
 
 const model = createHouseModel();
 const run = generateOptions(model, { count: 3, tries: 60, seed: 1 });
@@ -440,4 +441,30 @@ test('garage separation gates: no garage door into a bedroom, the house door is 
   const deep = { ...g, rect: rect(0, 0, 22, 40) };
   const far = garageSeparation([deep, mud], { doors: [vehicle, door(1, 'Mudroom')], walls: [], ceilings: [] });
   assert.ok(far.some((x) => x.id === 'garage-step' && !x.ok));
+});
+
+test('drafting sheets: one per level, every door and window tagged and scheduled, garage notes', () => {
+  const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
+  const plan = toCw3Plan2(p, { label: 'test' });
+  const { sheets, html } = draftingSheets(plan, { title: 'Two-story, test' });
+  assert.equal(sheets.length, plan.levels.length);
+  assert.deepEqual(sheets.map((s) => s.number), plan.levels.map((_, i) => `A-${101 + i}`));
+  plan.levels.forEach((L, i) => {
+    const svg = sheets[i].svg;
+    assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    assert.ok(!/NaN|undefined/.test(svg), 'no NaN or undefined in the drawing');
+    for (const h of ['DOOR SCHEDULE', 'WINDOW SCHEDULE', 'LEGEND', 'NOTES', 'CW3DESIGN PLAN STUDIO']) assert.ok(svg.includes(h), h);
+    const doors = L.openings.filter((o) => o.kind !== 'window').length;
+    const wins = L.openings.filter((o) => o.kind === 'window').length;
+    // Each door's number shows twice (tag and schedule row); each window letter too.
+    for (let n = 1; n <= doors; n++) assert.ok((svg.match(new RegExp(`>${n}</text>`, 'g')) || []).length >= 2, `door ${n}`);
+    assert.ok(wins > 0);
+    for (const r of L.rooms.filter((r) => r.type !== 'hall')) assert.ok(svg.includes(r.name.toUpperCase().replace(/&/g, '&amp;')), r.name);
+  });
+  const garage = plan.levels.some((L) => L.rooms.some((r) => r.type === 'garage'));
+  assert.equal(sheets[0].svg.includes('GARAGE SLAB 4 IN BELOW'), garage);
+  if (garage) assert.ok(sheets.some((s) => s.svg.includes('S.C. SELF-CLOSE')), 'garage to house door scheduled as solid core');
+  assert.equal((html.match(/class="sheet"/g) || []).length, sheets.length);
+  assert.equal(draftFtin(10.5), `10'-6"`);
+  assert.equal(draftFtin(3.0417), `3'-0 1/2"`);
 });
