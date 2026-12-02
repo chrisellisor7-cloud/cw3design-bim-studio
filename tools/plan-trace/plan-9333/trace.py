@@ -184,18 +184,56 @@ for x, y, name in [
 ]:
     cmd("room", point=pt(x, y), name=name)
 
-note("Patio and covered-area posts (6 in square).")
-cmd("type", category="column", name="Post 6x6", width=ft(0, 6), depth=ft(0, 6))
-for x, y in [(271, 44), (463, 44), (775, 44), (956, 44), (463, 658)]:
-    cmd("column", at=pt(x, y), type="Post 6x6", height=WALL_H)
+PX_MM = 1.04 * MM  # one image pixel
+PORCH_PITCH = 2 / 12  # porch roofs: 2:12, low and light under the main eaves
+MAIN_OVERHANG = ft(2)
 
-note("One hip roof at 6:12 (the plan gives no pitch) with 2 ft overhangs, bearing on the walls, "
-     "over the house, the patio and the covered area.")
+
+def shed(img, eave_y):
+    """A shed roof over image polygon `img`, sloping up from its edge along image y = eave_y toward the house.
+    Its high side sits 1 ft below the wall tops, under the main roof's eaves. Returns its eave height."""
+    run = (max(y for _, y in img) - min(y for _, y in img)) * PX_MM
+    eave_h = round(WALL_H - ft(1) - run * PORCH_PITCH)
+    pts = [pt(x, y) for x, y in reversed(img)]
+    raw = list(reversed(img))
+    n = len(raw)
+    eave = [i for i in range(n) if raw[i][1] == eave_y and raw[(i + 1) % n][1] == eave_y]
+    cmd("roof", boundary=pts, slope=round(math.degrees(math.atan(PORCH_PITCH)), 3), overhang=ft(1),
+        gables=[i for i in range(n) if i not in eave], level="Roof Plate", offset=eave_h - WALL_H)
+    return eave_h
+
+
+note("Roofs go on a level of their own at the wall tops, so the next level up doesn't cut them off.")
+cmd("level", elevation=WALL_H, name="Roof Plate")
+
+note("Main roof: hip roofs at 6:12 (the plan gives no pitch) with 2 ft overhangs over the house walls only, one over")
+note("each block of the house (west wing, Bedroom 2, the living core and its north end, the primary wing, the foyer),")
+note("all at the same pitch and eave height, so where they overlap they meet in valleys. The garage's 2 ft front jog")
+note("is squared off.")
 PITCH_DEG = round(math.degrees(math.atan(6 / 12)), 3)  # 6:12
-roof_img = [
-    (49, 9), (960, 9), (960, 677), (463, 677), (389, 677), (389, 866), (49, 866),
-]
-cmd("roof", boundary=[pt(x, y) for x, y in reversed(roof_img)], slope=PITCH_DEG, overhang=ft(2), level="Level 1", offset=WALL_H)
+for x0, y0, x1, y1 in [
+    (W, HALL_N, GAR_E1, GAR_S),  # west wing: bedrooms, laundry and the garage
+    (W, N_BR2, BR_E, BR2_S),  # Bedroom 2's bump to the north
+    (BR_E, KIT_N, PRI_W, LIV_S),  # living, dining and kitchen
+    (BR_E, HALL_N, DIN_E, KIT_N + 40),  # the core's north end
+    (PRI_W, PRI_N, E, DEN_S),  # primary wing and den
+    (GAR_E1 - 40, LIV_S - 40, FOY_E, GAR_N),  # foyer
+]:
+    rect = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]  # image order; reversed, clockwise in plan
+    cmd("roof", boundary=[pt(x, y) for x, y in reversed(rect)], slope=PITCH_DEG, overhang=MAIN_OVERHANG + ft(0, 4),
+        level="Roof Plate", offset=0)
+
+note("Porch roofs: 2:12 sheds over the north patio and the south-east covered area, each sloping down and out")
+note("from just under the main eaves to its posts.")
+north_eave = shed([(BR_E, 40), (E, 40), (E, PRI_N), (PRI_W, PRI_N), (PRI_W, KIT_N), (DIN_E, KIT_N),
+                   (DIN_E, HALL_N), (BR_E, HALL_N)], 40)
+south_eave = shed([(FOY_E, LIV_S), (PRI_W, LIV_S), (PRI_W, DEN_S), (E, DEN_S), (E, 677), (FOY_E, 677)], 677)
+
+note("Porch posts (6 in square), up to the porch eaves.")
+cmd("type", category="column", name="Post 6x6", width=ft(0, 6), depth=ft(0, 6))
+for x, y in [(271, 44), (463, 44), (775, 44), (956, 44)]:
+    cmd("column", at=pt(x, y), type="Post 6x6", height=north_eave)
+cmd("column", at=pt(463, 658), type="Post 6x6", height=south_eave)
 
 note("Overall dimensions.")
 cmd("dimension", refs=[pt(49, 450), pt(960, 450)], at=[pt(0, 0)[0] + ft(39, 5), -ft(8)])

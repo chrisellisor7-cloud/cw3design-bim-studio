@@ -115,15 +115,29 @@ room {"point": [19837, 12827], "name": "Hall"}
 room {"point": [22225, 13640], "name": "Ensuite"}
 room {"point": [22225, 11125], "name": "Bath"}
 room {"point": [21565, 8077], "name": "Den"}
-# Patio and covered-area posts (6 in square).
+# Roofs go on a level of their own at the wall tops, so the next level up doesn't cut them off.
+level {"elevation": 3480, "name": "Roof Plate"}
+# Main roof: hip roofs at 6:12 (the plan gives no pitch) with 2 ft overhangs over the house walls only, one over
+# each block of the house (west wing, Bedroom 2, the living core and its north end, the primary wing, the foyer),
+# all at the same pitch and eave height, so where they overlap they meet in valleys. The garage's 2 ft front jog
+# is squared off.
+roof {"boundary": [[8865, 20549], [8865, 102], [102, 102], [102, 20549]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[4547, 22555], [4547, 18288], [102, 18288], [102, 22555]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[19177, 18085], [19177, 10160], [4547, 10160], [4547, 18085]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[12929, 20549], [12929, 17043], [4547, 17043], [4547, 20549]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[23978, 19482], [23978, 6147], [19177, 6147], [19177, 19482]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[10973, 11201], [10973, 7518], [7823, 7518], [7823, 11201]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+# Porch roofs: 2:12 sheds over the north patio and the south-east covered area, each sloping down and out
+# from just under the main eaves to its posts.
+roof {"boundary": [[4547, 20549], [12929, 20549], [12929, 18085], [19177, 18085], [19177, 19482], [23978, 19482], [23978, 21819], [4547, 21819]], "slope": 9.462, "overhang": 305, "gables": [0, 1, 2, 3, 4, 5, 7], "level": "Roof Plate", "offset": -926}
+roof {"boundary": [[10973, 5004], [23978, 5004], [23978, 6147], [19177, 6147], [19177, 10160], [10973, 10160]], "slope": 9.462, "overhang": 305, "gables": [1, 2, 3, 4, 5], "level": "Roof Plate", "offset": -1166}
+# Porch posts (6 in square), up to the porch eaves.
 type {"category": "column", "name": "Post 6x6", "width": 152, "depth": 152}
-column {"at": [5867, 21717], "type": "Post 6x6", "height": 3480}
-column {"at": [10947, 21717], "type": "Post 6x6", "height": 3480}
-column {"at": [19177, 21717], "type": "Post 6x6", "height": 3480}
-column {"at": [23952, 21717], "type": "Post 6x6", "height": 3480}
-column {"at": [10947, 5486], "type": "Post 6x6", "height": 3480}
-# One hip roof at 6:12 (the plan gives no pitch) with 2 ft overhangs, bearing on the walls, over the house, the patio and the covered area.
-roof {"boundary": [[0, 0], [8992, 0], [8992, 5004], [10947, 5004], [24054, 5004], [24054, 22631], [0, 22631]], "slope": 26.565, "overhang": 610, "level": "Level 1", "offset": 3480}
+column {"at": [5867, 21717], "type": "Post 6x6", "height": 2554}
+column {"at": [10947, 21717], "type": "Post 6x6", "height": 2554}
+column {"at": [19177, 21717], "type": "Post 6x6", "height": 2554}
+column {"at": [23952, 21717], "type": "Post 6x6", "height": 2554}
+column {"at": [10947, 5486], "type": "Post 6x6", "height": 2314}
 # Overall dimensions.
 dimension {"refs": [[0, 10998], [24054, 10998]], "at": [10719, -2438]}
 dimension {"refs": [[1346, 22631], [1346, 0]], "at": [-2438, 11582]}
