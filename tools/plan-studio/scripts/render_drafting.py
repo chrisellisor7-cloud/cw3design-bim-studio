@@ -196,6 +196,9 @@ def draw_object(d, o):
     if k == 'airHandler':
         poly(d, F, rect_uv(0, 0, 1, 1), width=med); poly(d, F, [(0, 0), (1, 1)], width=thin, close=False)
         label_at(d, F, 0.5, 0.3, 'AH'); return
+    if k == 'getabako':
+        poly(d, F, rect_uv(0, 0, 1, 1), width=med); poly(d, F, [(0, 0), (1, 1)], width=thin, close=False)
+        label_at(d, F, 0.5, 0.5, 'SHOE'); return
     if k.startswith('dresser') or k == 'bench':
         poly(d, F, rect_uv(0, 0, 1, 1), width=med)
         if k.startswith('dresser'): poly(d, F, [(0, 0.85), (1, 0.85)], width=thin, close=False)
@@ -217,11 +220,27 @@ def in_rooms(L, x, y):
 def draw_level(li, L, sheet_no, total_area):
     img = Image.new('RGB', (SHEET_W, SHEET_H), PAPER); d = ImageDraw.Draw(img)
     walls = {w['id']: w for w in L['walls']}
-    # porches: thin outline, slab label
+    # porches: thin outline, slab label; an engawa is a covered wood veranda
     for p in L.get('porches', []):
         b = p['boundary']; d.polygon([P(*q) for q in b], outline=INK, width=W(1.2))
-        cx = sum(q[0] for q in b) / len(b); cy = sum(q[1] for q in b) / len(b)
-        d.text(P(cx, cy), 'PORCH', font=F_SIZE, fill=INK, anchor='mm')
+        xs_ = [q[0] for q in b]; ys_ = [q[1] for q in b]
+        cx = sum(xs_) / len(b); cy = sum(ys_) / len(b)
+        if p.get('kind') == 'engawa':
+            for k in range(1, int((max(xs_) - min(xs_)) / 0.5)):   # deck boards across the veranda
+                x = min(xs_) + k * 0.5; d.line([P(x, min(ys_)), P(x, max(ys_))], fill=(170, 170, 170), width=W(0.6))
+            d.text(P(cx, cy), 'ENGAWA (COVERED VERANDA)', font=F_SIZE, fill=INK, anchor='mm', stroke_width=3 * SS, stroke_fill=PAPER)
+        else:
+            d.text(P(cx, cy), 'PORCH', font=F_SIZE, fill=INK, anchor='mm')
+    # genkan: tile hatch on a 1 ft grid, flush with the threshold
+    g = L.get('genkan')
+    if g:
+        b = g['boundary']; gx0_ = min(q[0] for q in b); gx1_ = max(q[0] for q in b); gy0_ = min(q[1] for q in b); gy1_ = max(q[1] for q in b)
+        x = gx0_
+        while x <= gx1_ + 1e-6: d.line([P(x, gy0_), P(x, gy1_)], fill=(165, 165, 165), width=W(0.6)); x += 1
+        y = gy0_
+        while y <= gy1_ + 1e-6: d.line([P(gx0_, y), P(gx1_, y)], fill=(165, 165, 165), width=W(0.6)); y += 1
+        d.rectangle([P(gx0_, gy1_), P(gx1_, gy0_)], outline=INK, width=W(1.2))   # edge of the tile, no step
+        d.text(P((gx0_ + gx1_) / 2, (gy0_ + gy1_) / 2), 'GENKAN, TILE, FLUSH', font=F_SMALL, fill=INK, anchor='mm', stroke_width=2 * SS, stroke_fill=PAPER)
     # stairs first, walls on top
     for st in plan.get('stairs', []):
         draw_stair(d, img, st, li, L)
@@ -522,11 +541,14 @@ def sheet_furniture(d, img, li, L, sheet_no, total_area, door_tags, win_tags):
     for s in seg: d.text((gx + s * S, gy + 0.9 * S), str(s), font=F_SMALL, fill=INK, anchor='mm')
     d.text((gx + 18 * S, gy + 0.2 * S), "GRAPHIC SCALE IN FEET", font=F_NOTE, fill=INK, anchor='lm')
     nx, ny = gx + 32 * S, gy + 0.2 * S; R = 0.9 * S
+    north = (plan.get('site') or {}).get('northDeg')
+    a = math.radians(north or 0)                     # north arrow turned to true north when known
+    rot = lambda px_, py_: (nx + px_ * math.cos(a) - py_ * math.sin(a), ny + px_ * math.sin(a) + py_ * math.cos(a))
     d.ellipse([nx - R, ny - R, nx + R, ny + R], outline=INK, width=W(1.4))
-    d.polygon([(nx, ny - R * 1.3), (nx - R * 0.45, ny + R * 0.55), (nx, ny + R * 0.2)], fill=INK)
-    d.polygon([(nx, ny - R * 1.3), (nx + R * 0.45, ny + R * 0.55), (nx, ny + R * 0.2)], outline=INK, fill=PAPER, width=W(1))
-    d.text((nx, ny - R * 1.75), 'N', font=F_TAG, fill=INK, anchor='mm')
-    d.text((nx + R * 1.6, ny), "PLAN NORTH (set true north from the site)", font=F_NOTE, fill=INK, anchor='lm')
+    d.polygon([rot(0, -R * 1.3), rot(-R * 0.45, R * 0.55), rot(0, R * 0.2)], fill=INK)
+    d.polygon([rot(0, -R * 1.3), rot(R * 0.45, R * 0.55), rot(0, R * 0.2)], outline=INK, fill=PAPER, width=W(1))
+    d.text(rot(0, -R * 1.75), 'N', font=F_TAG, fill=INK, anchor='mm')
+    d.text((nx + R * 2, ny), "TRUE NORTH" if north is not None else "PLAN NORTH (set true north from the site)", font=F_NOTE, fill=INK, anchor='lm')
     # right panel
     x = px + 24 * SS; y = m + 24 * SS; rowh = 19 * SS
     def heading(s):

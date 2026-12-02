@@ -42,6 +42,11 @@ export const RANGES = {
   garageD: [24],                 // 24 ft deep so the garage reaches the mudroom at the front of the house
 };
 
+// Tatami option (Japanese layout, off by default): the sizes that put bedroom 3 and the office on
+// 3 ft steps, 12 by 12 ft (8 mats), and the front bedrooms 12 ft deep. It adds about 1 ft to the
+// office column, so the house grows a little past the trim target.
+export const TATAMI_RANGES = { office: [12], upperFront: [12] };
+
 export const UPPER_ORDERS = [
   ['Bedroom 2', 'Hall Bath', 'Mech Closet'],
   ['Bedroom 2', 'Mech Closet', 'Hall Bath'],
@@ -50,10 +55,10 @@ export const UPPER_ORDERS = [
 
 export const circulation = ['Entry', 'Hall', 'Stair', 'Stairwell', 'Upper Hall'];
 
-export function sampleParams(rand) {
+export function sampleParams(rand, options = {}) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const p = {};
-  for (const [k, v] of Object.entries(RANGES)) p[k] = pick(v);
+  for (const [k, v] of Object.entries(RANGES)) p[k] = pick(options.tatami && TATAMI_RANGES[k] ? TATAMI_RANGES[k] : v);
   p.upperOrder = pick(UPPER_ORDERS);
   p.suite = pick(['loft-left', 'loft-right']);
   p.lower = pick(['lo', 'hi']);

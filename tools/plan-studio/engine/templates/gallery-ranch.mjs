@@ -26,6 +26,10 @@ export const RANGES = {
   garageD: [24],
 };
 
+// Tatami option (Japanese layout, off by default): a 12 ft front band, so the front bedrooms are
+// 12 ft deep (4 half-mats).
+export const TATAMI_RANGES = { front: [12] };
+
 export const FRONT_ORDERS = [
   ['Bedroom 2', 'Hall Bath', 'Bedroom 3', 'Mech Closet'],
   ['Mech Closet', 'Bedroom 2', 'Hall Bath', 'Bedroom 3'],
@@ -34,10 +38,10 @@ export const FRONT_ORDERS = [
   ['Bedroom 2', 'Bedroom 3', 'Hall Bath', 'Mech Closet'],
 ];
 
-export function sampleParams(rand) {
+export function sampleParams(rand, options = {}) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const p = {};
-  for (const [k, v] of Object.entries(RANGES)) p[k] = pick(v);
+  for (const [k, v] of Object.entries(RANGES)) p[k] = pick(options.tatami && TATAMI_RANGES[k] ? TATAMI_RANGES[k] : v);
   p.frontOrder = pick(FRONT_ORDERS);
   p.suiteOrder = pick(['bath-closet', 'closet-bath']);
   p.mirror = rand() < 0.5;

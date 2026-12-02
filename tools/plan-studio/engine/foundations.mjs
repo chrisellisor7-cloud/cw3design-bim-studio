@@ -7,12 +7,15 @@
 // The four foundations:
 //   us     US statistical preference (NAHB buyer and new-home surveys, as cited per practice)
 //   notes  the fundamentals report and Chris's design notes (FR, DN, and his messages)
-//   fs     feng shui (form school rules and the bagua; the compass school needs the site's north)
+//   fs     feng shui (form school rules and the bagua; the compass school uses the site's north
+//          when the model has one, model.site.northDeg)
 //   jp     Japanese planning principles (genkan, split bath, tatami module, engawa)
 //
 // Feng shui and Japanese rules only score here; they never move a wall. The Japanese layout options
-// that would change rooms (split bath, genkan, tatami grid, engawa) are separate toggles, off by
-// default, and not built yet.
+// that change the layout are separate toggles in model.options, off by default: genkan (flush tile
+// genkan and shoe cabinet), engawa (covered veranda along the back) and tatami (rooms sized to whole
+// tatami). A separate closed toilet room is not built: the primary bath's toilet niche stands in for
+// it, because a closed room needs its own door clearances and exhaust fan (IRC R303.3).
 
 import { overlaps, rect, width, depth } from './geometry.mjs';
 import { shortest } from './graph.mjs';
@@ -34,6 +37,40 @@ export function bagua(rooms) {
     cells.push({ name: names[row][col], row, col, rect: rect(x0 + (col * (x1 - x0)) / 3, y0 + (row * (y1 - y0)) / 3, x0 + ((col + 1) * (x1 - x0)) / 3, y0 + ((row + 1) * (y1 - y0)) / 3) });
   }
   return { bounds: rect(x0, y0, x1, y1), cells };
+}
+
+// Compass school (Eight Mansions): eight 45 degree sectors around the center of the house, read
+// from true north. Each carries its life area; the center is health.
+export const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+export const COMPASS_AREAS = { N: 'career', NE: 'knowledge', E: 'family', SE: 'wealth', S: 'fame', SW: 'relationships', W: 'children', NW: 'helpful people' };
+
+/** True bearing (degrees clockwise from north) of a plan direction, given site north. */
+export function bearing(dx, dy, northDeg) {
+  return (((Math.atan2(dx, dy) * 180) / Math.PI - northDeg) % 360 + 360) % 360;
+}
+
+/** The compass bagua: the house center and, for each room, the sector it sits in. Null without north. */
+export function compassBagua(rooms, northDeg) {
+  if (northDeg == null || !Number.isFinite(northDeg)) return null;
+  const house = rooms.filter((r) => r.zone !== 'garage' && (r.level || 0) === 0);
+  const x0 = Math.min(...house.map((r) => r.rect.x0)); const x1 = Math.max(...house.map((r) => r.rect.x1));
+  const y0 = Math.min(...house.map((r) => r.rect.y0)); const y1 = Math.max(...house.map((r) => r.rect.y1));
+  const c = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const core = Math.min(x1 - x0, y1 - y0) / 6; // the middle ninth is the center (health)
+  const sectorOf = (p) => {
+    if (Math.abs(p[0] - c[0]) < core && Math.abs(p[1] - c[1]) < core) return 'center';
+    return COMPASS[Math.floor(((bearing(p[0] - c[0], p[1] - c[1], northDeg) + 22.5) % 360) / 45)];
+  };
+  return { center: c, northDeg, sectorOf, rooms: Object.fromEntries(rooms.filter((r) => r.zone !== 'garage').map((r) => [r.name, sectorOf(center(r.rect))])) };
+}
+
+// Tatami option: about 3 by 6 ft a mat (the Edoma mat is 2.9 by 5.8 ft; the US module rounds it).
+// A room fits when both sides come within 3 in of whole half-mats (3 ft steps).
+export const TATAMI = { step: 3, tol: 0.25, weight: 6, types: ['bed', 'primary', 'office'] };
+export function tatamiFit(rooms) {
+  const near = (v) => Math.abs(v - TATAMI.step * Math.round(v / TATAMI.step)) <= TATAMI.tol + 1e-6;
+  const list = rooms.filter((r) => TATAMI.types.includes(r.type)).map((r) => ({ name: r.name, w: width(r.rect), d: depth(r.rect), fits: near(width(r.rect)) && near(depth(r.rect)), mats: Math.round((width(r.rect) * depth(r.rect)) / 18 * 2) / 2 }));
+  return { share: list.length ? list.filter((x) => x.fits).length / list.length : 0, rooms: list };
 }
 
 const cellAt = (bg, p) => bg.cells.find((c) => p[0] >= c.rect.x0 - 1e-6 && p[0] <= c.rect.x1 + 1e-6 && p[1] >= c.rect.y0 - 1e-6 && p[1] <= c.rect.y1 + 1e-6);
@@ -230,6 +267,55 @@ export const PRACTICES = [
     favor: { us: 'Houzz 2013: 48 percent of primary-bath remodelers added a toilet partition or room', jp: 'toilet kept apart from the bath', notes: 'Chris 2026-12-02: one can use it while the other bathes' },
     test: ({ rooms, fixtures }) => (rooms.some((r) => r.type === 'pbath') ? fixtures.some((f) => f.kind === 'wcWall') : null),
   },
+  // Japanese layout options (model.options). Each scores only through the foundations that hold it.
+  {
+    id: 'genkan', what: 'A genkan inside the front door: a tiled shoes-off floor with a shoe cabinet',
+    favor: { jp: 'genkan with getabako' },
+    test: ({ fixtures, options }) => (options?.genkan ? fixtures.some((f) => f.kind === 'getabako') : false),
+  },
+  {
+    id: 'genkan-flush', onlyWith: 'genkan', what: 'The genkan is flush with the front door threshold, with no step up into the house',
+    favor: { notes: 'IRC R311.3.1 (2023 ORSC): the floor inside the required egress door within 1.5 in of the threshold' },
+    oppose: { jp: 'a traditional genkan sits a step below the house floor (agari-kamachi)' },
+    test: ({ options }) => (options?.genkan ? true : null),
+  },
+  {
+    id: 'engawa', what: 'An engawa: a covered veranda along the back of the gathering rooms',
+    favor: { jp: 'engawa joins the main rooms to the garden', us: 'covered outdoor living (NAHB most-wanted features)' },
+    test: ({ options }) => !!options?.engawa,
+  },
+  {
+    id: 'tatami-module', what: 'Bedrooms and the office come to whole tatami (3 ft steps)',
+    favor: { jp: 'rooms planned in tatami mats' },
+    test: ({ rooms, options }) => (options?.tatami ? tatamiFit(rooms).share >= 0.5 : null),
+  },
+  // Compass school and sun, only when the site's north is known.
+  {
+    id: 'kitchen-not-nw', what: 'The kitchen is not in the northwest sector',
+    favor: { fs: 'compass school: fire in the northwest burns "heaven\'s gate"' },
+    test: ({ rooms, cb }) => { if (!cb) return null; const k = rooms.find((r) => r.type === 'kitchen'); return k ? cb.rooms[k.name] !== 'NW' : null; },
+  },
+  {
+    id: 'primary-sw-nw', what: 'The primary bedroom sits in the southwest or northwest sector',
+    favor: { fs: 'compass school: the head of the household in the southwest (earth) or northwest (heaven)' },
+    test: ({ rooms, cb }) => { if (!cb) return null; const b = rooms.find((r) => r.type === 'primary'); return b ? ['SW', 'NW'].includes(cb.rooms[b.name]) : null; },
+  },
+  {
+    id: 'living-south', what: 'The living room has windows facing south, east or west, not only north',
+    favor: { jp: 'minami-muki: living rooms face the sun', notes: 'daylight first (FR 3)' },
+    test: ({ plan, rooms, northDeg }) => {
+      if (northDeg == null) return null;
+      const L = rooms.find((r) => r.name === 'Living')?.rect;
+      if (!L) return null;
+      const ws = plan.windows.filter((w) => w.room === 'Living');
+      const sl = plan.doors.filter((d) => d.kind === 'slider' && d.rooms.includes('Living'));
+      const all = [...ws, ...sl];
+      if (!all.length) return null;
+      // Outward normal of each opening, then its true bearing; north is 315 to 45 degrees.
+      const faces = all.map((o) => (o.seg.axis === 'h' ? (Math.abs(o.seg.at - L.y0) < 1e-6 ? [0, -1] : [0, 1]) : (Math.abs(o.seg.at - L.x0) < 1e-6 ? [-1, 0] : [1, 0])));
+      return faces.some(([dx, dy]) => { const b = bearing(dx, dy, northDeg); return b > 45 && b < 315; });
+    },
+  },
 ];
 
 /**
@@ -239,7 +325,7 @@ export const PRACTICES = [
  */
 export function agreement(p, layers = DEFAULT_LAYERS) {
   const on = { us: true, notes: true, fs: layers.fengShui !== false, jp: layers.japanese !== false };
-  const ctx = { rooms: p.rooms, plan: p.plan, fixtures: (p.fixtures?.fixtures || []).filter((f) => f.kind !== 'stations'), sight: p.sight, graph: p.graph, bg: bagua(p.rooms) };
+  const ctx = { rooms: p.rooms, plan: p.plan, fixtures: (p.fixtures?.fixtures || []).filter((f) => f.kind !== 'stations'), sight: p.sight, graph: p.graph, bg: bagua(p.rooms), options: p.options || {}, northDeg: p.northDeg ?? null, cb: compassBagua(p.rooms, p.northDeg ?? null) };
   const rows = [];
   let got = 0; let max = 0;
   for (const pr of PRACTICES) {
@@ -256,13 +342,14 @@ export function agreement(p, layers = DEFAULT_LAYERS) {
     rows.push({ id: pr.id, what: pr.what, follows: res, agree: favor.map((k) => FOUNDATIONS[k]), disagree: oppose.map((k) => FOUNDATIONS[k]), points: pts });
   }
   const score = max ? Math.max(0, Math.min(100, 50 + (50 * got) / max)) : 50;
-  return { score, rows, conflicts: conflicts(on) };
+  return { score, rows, conflicts: conflicts(on, ctx.options) };
 }
 
 /** Practices where US preference or the design notes pull against feng shui or Japanese planning. */
-export function conflicts(on = { us: true, notes: true, fs: true, jp: true }) {
+export function conflicts(on = { us: true, notes: true, fs: true, jp: true }, options = {}) {
   const out = [];
   for (const pr of PRACTICES) {
+    if (pr.onlyWith && !options[pr.onlyWith]) continue; // a layout option's conflict, only when it is on
     const f = Object.keys(pr.favor || {}).filter((k) => on[k]);
     const o = Object.keys(pr.oppose || {}).filter((k) => on[k]);
     if (!f.length || !o.length) continue;

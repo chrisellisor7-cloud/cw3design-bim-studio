@@ -213,3 +213,30 @@ test('both drawing copies render: drafting sheets for people, flat colors for th
   execFileSync('python3', [join(here, '../scripts/render_png.py'), join(dir, 'plan.json'), join(dir, 'ai.png')]);
   for (const f of ['h-A101.png', 'h-A102.png', 'h.pdf', 'ai.png']) assert.ok(existsSync(join(dir, f)), f);
 });
+
+test('Japanese layout options: off by default; genkan, engawa and tatami each change the plan (Chris 2026-12-02)', async () => {
+  const { compassBagua, bearing, tatamiFit } = await import('../engine/foundations.mjs');
+  const m0 = createHouseModel();
+  assert.deepEqual([m0.options.genkan, m0.options.engawa, m0.options.tatami], [false, false, false]);
+  assert.equal(m0.site, null);
+  const off = generateOptions(m0, { count: 1, tries: 40, seed: 1 }).options[0];
+  assert.ok(!off.plan.genkan && !off.fixtures.fixtures.some((f) => f.kind === 'getabako'));
+  // With no site north, the compass rules sit out.
+  assert.ok(!off.agreement.rows.some((r) => ['kitchen-not-nw', 'primary-sw-nw', 'living-south'].includes(r.id)));
+  const on = generateOptions(createHouseModel({ options: { genkan: true, engawa: true, tatami: true }, site: { northDeg: 0 } }), { count: 1, tries: 40, seed: 1 }).options[0];
+  assert.ok(on, 'a plan with every Japanese option passes review');
+  assert.ok(on.review.pass);
+  assert.ok(on.fixtures.fixtures.some((f) => f.kind === 'getabako'), 'shoe cabinet in the genkan');
+  assert.equal(on.plan.genkan.dropIn, 0, 'genkan is flush with the threshold (IRC R311.3.1)');
+  const j = toCw3Plan2(on, { label: 'jp' });
+  assert.ok(j.levels[0].genkan && j.levels[0].porches.some((q) => q.kind === 'engawa'));
+  assert.equal(j.site.northDeg, 0);
+  assert.ok(tatamiFit(on.rooms).share >= 0.5, 'bedrooms on the tatami module');
+  assert.ok(on.agreement.conflicts.some((c) => c.id === 'genkan-flush'), 'the step-up genkan is listed as a conflict');
+  for (const id of ['kitchen-not-nw', 'primary-sw-nw', 'living-south']) assert.ok(on.agreement.rows.some((r) => r.id === id), id);
+  // Compass: plan up is north at 0, south at 180; a room at the back is N when north is up.
+  assert.equal(bearing(0, 1, 0), 0); assert.equal(bearing(0, 1, 180), 180); assert.equal(bearing(1, 0, 0), 90);
+  const cb = compassBagua(on.rooms, 0);
+  const back = on.rooms.filter((r) => (r.level || 0) === 0 && r.zone !== 'garage').sort((a, b) => b.rect.y1 - a.rect.y1)[0];
+  assert.ok(['N', 'NE', 'NW'].includes(cb.rooms[back.name]), `${back.name} is ${cb.rooms[back.name]}`);
+});

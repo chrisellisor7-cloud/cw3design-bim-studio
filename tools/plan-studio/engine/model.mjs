@@ -8,7 +8,10 @@ export function createHouseModel(overrides = {}) {
   return {
     schema: MODEL_SCHEMA,
     project: { name: '', notes: '' },
-    site: null,
+    // site.northDeg: true north, in degrees clockwise from plan up (plan up is the back of the
+    // house). 0 means the back faces north and the front door faces south. Left null until the
+    // user enters the site; compass rules (compass bagua, south-facing living) wait for it.
+    site: overrides.site || null,
     brief: {
       beds: 3,
       fullBaths: 2,
@@ -22,6 +25,13 @@ export function createHouseModel(overrides = {}) {
     // The default is the two-story house (Chris, 2026-12-02: start from the most common house
     // built); the one-story gallery ranch is the second option.
     template: overrides.template || 'two-story',
+    // Japanese layout options (Chris, 2026-12-02): toggles, all off by default. They change the
+    // layout; the scoring influence of Japanese planning is the separate layers.japanese switch.
+    //   genkan  a flush tile genkan inside the front door with a shoe cabinet (getabako)
+    //   engawa  a covered veranda along the back of the gathering rooms
+    //   tatami  bedrooms and the office sized to whole tatami (about 3 by 6 ft) where they can be
+    options: { genkan: false, engawa: false, tatami: false, ...(overrides.options || {}) },
+    layers: { fengShui: true, japanese: true, ...(overrides.layers || {}) },
     program: null,
     adjacency: null,
     plan: null,

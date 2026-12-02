@@ -19,6 +19,8 @@ export function toCw3Plan2(p, { label = '' } = {}) {
     generator: 'Cw3 Plan Studio engine (generator-rework)',
     units: 'feet',
     notes: 'World X to the right, world Y toward the back of the house. Wall points are centerlines. Every plan here passed designReview before export.',
+    ...(p.site?.northDeg != null ? { site: { northDeg: p.site.northDeg, note: 'true north, degrees clockwise from plan up (the back of the house)' } } : {}),
+    options: p.options || {},
     program: { heatedSqft: Math.round(p.review?.heated ?? house.reduce((s, r) => s + area(r.rect), 0)), stories: p.stories || 1, beds: p.program.beds, baths: p.program.baths ?? 2, layout: label || p.template, garageCars: 2, foundation: p.stories === 2 ? 'slab on grade (Pacific 2025: 86 percent)' : undefined },
     levels,
     ...(st ? {
@@ -68,7 +70,15 @@ function levelOf(p, f, { elevation }) {
   const living = rooms.find((r) => r.name === 'Living')?.rect;
   const porches = [];
   if (entry) porches.push({ kind: 'front', room: 'Entry', boundary: [[entry.x0 - 2, entry.y0 - 6], [entry.x1 + 2, entry.y0 - 6], [entry.x1 + 2, entry.y0], [entry.x0 - 2, entry.y0]].map(([x, y]) => [R4(x), R4(y)]) });
-  if (living) porches.push({ kind: 'rear', room: 'Living', boundary: [[living.x0, living.y1], [living.x1, living.y1], [living.x1, living.y1 + 10], [living.x0, living.y1 + 10]].map(([x, y]) => [R4(x), R4(y)]) });
+  // Engawa option: a 6 ft covered veranda along the back of every gathering room on this floor that
+  // reaches the back wall (CHOSEN depth; traditional engawa run about 3 to 6 ft). Otherwise the
+  // usual 10 ft rear porch off the living room.
+  const back = Math.max(...rooms.map((r) => r.rect.y1));
+  const gather = rooms.filter((r) => ['living', 'dining', 'kitchen'].includes(r.type) && Math.abs(r.rect.y1 - back) < 1e-6).map((r) => r.rect);
+  if (p.options?.engawa && gather.length) {
+    const ex0 = Math.min(...gather.map((r) => r.x0)); const ex1 = Math.max(...gather.map((r) => r.x1));
+    porches.push({ kind: 'engawa', room: 'Living', boundary: [[ex0, back], [ex1, back], [ex1, back + 6], [ex0, back + 6]].map(([x, y]) => [R4(x), R4(y)]) });
+  } else if (living) porches.push({ kind: 'rear', room: 'Living', boundary: [[living.x0, living.y1], [living.x1, living.y1], [living.x1, living.y1 + 10], [living.x0, living.y1 + 10]].map(([x, y]) => [R4(x), R4(y)]) });
   const objs = (f.fixtures?.fixtures || []);
   return {
     name: f.level === 0 ? 'Main floor' : f.level === 1 ? 'Upper floor' : `Level ${f.level + 1}`, level: f.level, elevation: R4(elevation), wallHeight: 9,
@@ -92,6 +102,7 @@ function levelOf(p, f, { elevation }) {
     fans: (plan.fans || []).map((x) => ({ room: x.room, cfm: x.cfm, to: 'outside' })),
     ceilings: (p.plan.ceilings || []).filter((c) => rooms.some((r) => r.name === c.room)),
     kitchenStations: (() => { const st = objs.find((o) => o.kind === 'stations'); return st ? { fridge: st.fridge.map(R4), sink: st.sink.map(R4), range: st.range.map(R4), legs: st.legs.map(R4) } : null; })(),
+    ...(plan.genkan ? { genkan: { room: plan.genkan.room, boundary: corners(plan.genkan.rect).map(([x, y]) => [R4(x), R4(y)]), dropIn: plan.genkan.dropIn, finish: plan.genkan.finish, code: plan.genkan.code } } : {}),
     landings: (plan.zones || []).filter((z) => z.stair).map((z) => ({ end: z.stair, room: z.room, rect: box(z.rect) })),
   };
 }

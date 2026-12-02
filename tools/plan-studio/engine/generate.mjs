@@ -16,7 +16,7 @@ import { mealTest, morningRush } from './walks.mjs';
 import { sightlines } from './sightlines.mjs';
 import { daylight } from './daylight.mjs';
 import { scorePlan } from './score.mjs';
-import { agreement } from './foundations.mjs';
+import { agreement, tatamiFit, TATAMI } from './foundations.mjs';
 import { alarms } from './stair.mjs';
 import { rng, area, overlaps } from './geometry.mjs';
 
@@ -42,6 +42,8 @@ export function buildPlan(model, params) {
   const rooms = lay.rooms.map((r) => ({ ...(specs[r.name] || { type: 'room', zone: 'private', habitable: false }), name: r.name, rect: r.rect, level: r.level ?? 0 }));
   const levels = [...new Set(rooms.map((r) => r.level))].sort((a, b) => a - b);
   const options = model.options || {};
+  // Genkan option: the entry also holds a shoe cabinet.
+  if (options.genkan) for (const r of rooms.filter((q) => q.type === 'entry')) r.objects = [...(r.objects || ['coat']), 'getabako'];
 
   // Doors, windows and objects, one floor at a time.
   const floors = levels.map((L) => {
@@ -85,7 +87,11 @@ export function buildPlan(model, params) {
   const fixtures = { fixtures: floors.flatMap((f) => f.fixtures.fixtures), problems: floors.flatMap((f) => f.fixtures.problems), doorMoves: floors.flatMap((f) => f.fixtures.doorMoves) };
   const graph = buildGraph(rooms, plan);
   const review = designReview({ program, adjacency, rooms, plan, fixtures, graph, floors });
-  const out = { ok: true, template: model.template, stories: tpl.stories, params: lay.params, footprint: lay.footprint, circulation: lay.circulation, program, adjacency, rooms, plan, floors, fixtures, graph, review, score: null };
+  if (options.genkan) for (const f of floors) {
+    const g = genkanZone(f.rooms, f.plan);
+    if (g) { f.plan.genkan = g; plan.genkan = g; }
+  }
+  const out = { ok: true, options, site: model.site || null, template: model.template, stories: tpl.stories, params: lay.params, footprint: lay.footprint, circulation: lay.circulation, program, adjacency, rooms, plan, floors, fixtures, graph, review, score: null };
   if (!review.pass) return out;
   const main = floors[0];
   const meal = mealTest(graph, fixtures.fixtures);
@@ -95,8 +101,14 @@ export function buildPlan(model, params) {
   out.walks = { meal, rush };
   out.sight = sight;
   out.light = light;
-  out.agreement = agreement({ rooms, plan, fixtures, sight, graph }, model.layers);
+  out.agreement = agreement({ rooms, plan, fixtures, sight, graph, options, northDeg: model.site?.northDeg ?? null, floors }, model.layers);
   out.score = scorePlan({ meal, rush, sight, light, heated: review.heated, rooms, fixtures: fixtures.fixtures, agreement: out.agreement, prefs: review.prefs });
+  // Tatami option: rank plans whose bedrooms and office come to whole tatami ahead of the rest.
+  if (options.tatami) {
+    const fit = tatamiFit(rooms);
+    out.score.parts.tatami = fit;
+    out.score.total += TATAMI.weight * fit.share;
+  }
   return out;
 }
 
@@ -133,7 +145,7 @@ export function generateOptions(model, { count = 3, tries = 600, seed = 1 } = {}
   const rejected = {};
   let tried = 0;
   for (; tried < tries; tried++) {
-    const plan = buildPlan(model, tpl.sampleParams(rand));
+    const plan = buildPlan(model, tpl.sampleParams(rand, model.options || {}));
     if (!plan.ok) return { options: [], stats: { tried, passed: 0, rejected }, error: plan.error };
     if (!plan.review.pass) {
       for (const f of plan.review.failures) rejected[f.id] = (rejected[f.id] || 0) + 1;
@@ -152,4 +164,20 @@ export function generateOptions(model, { count = 3, tries = 600, seed = 1 } = {}
     if (options.length >= count) break;
   }
   return { options, stats: { tried, passed: passing.length, rejected } };
+}
+
+// Genkan (Japanese layout option): the floor just inside the front door, tiled for shoes off. It is
+// built flush with the threshold, because IRC R311.3.1 (2023 ORSC) keeps the floor inside the
+// required egress door within 1.5 in of the threshold; the traditional step up into the house
+// (agari-kamachi) is listed as a conflict for Chris instead. 4 ft deep (CHOSEN), across the entry.
+export const GENKAN = { depth: 4, drop: 0 };
+export function genkanZone(rooms, plan) {
+  const d = plan.doors.find((q) => q.exterior && q.kind === 'door' && rooms.find((r) => r.name === q.rooms[0])?.type === 'entry');
+  if (!d) return null;
+  const e = rooms.find((r) => r.name === d.rooms[0]).rect;
+  const deep = Math.min(GENKAN.depth, (d.seg.axis === 'h' ? e.y1 - e.y0 : e.x1 - e.x0) / 2);
+  let r;
+  if (d.seg.axis === 'h') r = Math.abs(d.seg.at - e.y0) < 1e-6 ? { x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y0 + deep } : { x0: e.x0, y0: e.y1 - deep, x1: e.x1, y1: e.y1 };
+  else r = Math.abs(d.seg.at - e.x0) < 1e-6 ? { x0: e.x0, y0: e.y0, x1: e.x0 + deep, y1: e.y1 } : { x0: e.x1 - deep, y0: e.y0, x1: e.x1, y1: e.y1 };
+  return { room: d.rooms[0], rect: r, dropIn: GENKAN.drop, finish: 'tile, flush with the threshold', code: 'IRC R311.3.1 (2023 ORSC)' };
 }

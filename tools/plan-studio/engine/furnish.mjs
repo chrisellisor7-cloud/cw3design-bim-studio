@@ -57,6 +57,8 @@ export const OBJECTS = {
   desk: { len: 5, deep: 2.5, cat: 'furniture', zone: { depth: 3, exclusive: true, path: false, why: 'desk chair, 36 in (CHOSEN)' } },
   rod: { deep: 2, cat: 'casework', zone: { depth: 2, exclusive: false, why: 'closet rod 24 in deep, 24 in to reach (FR 2 wardrobe module; reach CHOSEN)' } },
   shelves: { deep: IN(16), cat: 'casework', zone: { depth: 2.5, exclusive: false, why: 'pantry shelves, 30 in to reach (CHOSEN)' } },
+  // Genkan shoe cabinet (getabako), Japanese layout option: 15 in deep, 3 ft long (size CHOSEN).
+  getabako: { len: 3, deep: IN(15), cat: 'casework', tall: true, builtIn: true, zone: { depth: 2, exclusive: false, why: 'getabako shoe cabinet, 24 in to reach (CHOSEN)' } },
   bench: { len: 3, deep: 1.5, cat: 'furniture', zone: { depth: 2, exclusive: false, why: 'sit and pull boots on, 24 in (CHOSEN)' } },
   coat: { len: 4, deep: 2, cat: 'casework', tall: true, builtIn: true, zone: { depth: 2, exclusive: false, why: 'guest coat closet, 24 in deep with 24 in to reach (Chris 2026-12-02; size CHOSEN)' } },
   table6: { len: IN(59), deep: IN(35), cat: 'furniture', free: true, seat: 2, zone: { depth: IN(32), exclusive: true, why: 'chairs pulled out, 32 in to a wall (FR 2 minimum; 36 in recommended); the 24 in a seated diner takes is never on a path' } },

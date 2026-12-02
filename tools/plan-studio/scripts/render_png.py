@@ -33,7 +33,8 @@ for li, L in enumerate(LEVELS):
     d.text(P(X0 + 1, Y1 - 1), L.get("name", f"Level {li+1}").upper(), fill="black", font=F_TITLE)
     for r in L["rooms"]:
         b = r["boundary"]; d.polygon([P(*p) for p in b], fill=col.get(r["type"], "#f3eee4" if r["type"] in ("kitchen","dining","living","office","bonus") else "#e8eef6"))
-    for p in L.get("porches", []): d.polygon([P(*q) for q in p["boundary"]], outline="#aaa")
+    for p in L.get("porches", []): d.polygon([P(*q) for q in p["boundary"]], outline="#aaa", fill="#efe6d2" if p.get("kind") == "engawa" else None)
+    if L.get("genkan"): d.polygon([P(*q) for q in L["genkan"]["boundary"]], fill="#d9d2c3", outline="#7d6608")
     for st in plan.get("stairs", []):
         for f in st["flights"]:
             x0, y0, x1, y1 = f["body"]

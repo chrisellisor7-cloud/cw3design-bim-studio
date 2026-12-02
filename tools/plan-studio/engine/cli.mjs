@@ -2,6 +2,7 @@
 // Generate plan options from a blank house model and write, for each passing option, its
 // cw3-plan/2 JSON, its drawing, and its review. Usage:
 //   node engine/cli.mjs <out-dir> [--template two-story|gallery-ranch] [--count 3] [--tries 600] [--seed 1]
+//        [--genkan] [--engawa] [--tatami] [--north <degrees clockwise from plan up>]
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,10 +14,18 @@ import { planSVG } from './svg.mjs';
 const args = process.argv.slice(2);
 const tIdx = args.indexOf('--template');
 const template = tIdx >= 0 ? args[tIdx + 1] : undefined;
-const out = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))) || 'out';
+const VALUED = new Set(['--template', '--count', '--tries', '--seed', '--north']);
+const out = args.find((a, i) => !a.startsWith('--') && !(i > 0 && VALUED.has(args[i - 1]))) || 'out';
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? Number(args[i + 1]) : d; };
 mkdirSync(out, { recursive: true });
-const model = createHouseModel(template ? { template } : {});
+const flag = (k) => args.includes(`--${k}`);
+const nIdx = args.indexOf('--north');
+// Japanese layout options and site north: --genkan --engawa --tatami --north <degrees>
+const model = createHouseModel({
+  ...(template ? { template } : {}),
+  options: { genkan: flag('genkan'), engawa: flag('engawa'), tatami: flag('tatami') },
+  ...(nIdx >= 0 ? { site: { northDeg: Number(args[nIdx + 1]) } } : {}),
+});
 const res = generateOptions(model, { count: opt('count', 3), tries: opt('tries', 600), seed: opt('seed', 1) });
 const summary = { stats: res.stats, options: [] };
 res.options.forEach((p, i) => {
