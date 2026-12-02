@@ -158,6 +158,8 @@ const BOXES = {
   stack: { name: 'Washer Dryer Stack', cat: 'generic', h: 76 },
   airHandler: { name: 'Air Handler', cat: 'generic', h: 60 },
   tv: { name: 'TV', cat: 'furniture', h: 30, from: 40 },
+  fireplace: { name: 'Gas Fireplace, direct vent', cat: 'generic', h: 54 },
+  tvAbove: { name: 'TV above mantel', cat: 'furniture', h: 32, from: 62 },
   dresser: { name: 'Dresser', cat: 'furniture', h: 34 },
   dresser6: { name: 'Dresser', cat: 'furniture', h: 34 },
   nightstand: { name: 'Nightstand', cat: 'furniture', h: 26 },
@@ -489,6 +491,14 @@ export function bimScript(plan, { name } = {}) {
     const typeName = `${fmtIn(pl.width)} x ${fmtIn(pl.depth)}`;
     boxFamilies.get(box.name).types[typeName] = { Width: W, Depth: D };
     comps.push({ family: box.name, type: typeName, at: P(pl.back), level: levelName(lv), angle: pl.angle });
+    // A 65 in screen hung above the mantel, 57 in wide and 3 in off the wall (Chris 2026-12-02).
+    if (o.kind === 'fireplace' && o.fireplace && o.fireplace.tvAbove) {
+      const tb = BOXES.tvAbove;
+      if (!boxFamilies.has(tb.name)) boxFamilies.set(tb.name, { ...tb, types: {} });
+      const tn = `${fmtIn(57 / 12)} x ${fmtIn(3 / 12)}`;
+      boxFamilies.get(tb.name).types[tn] = { Width: mm(57 / 12), Depth: mm(3 / 12) };
+      comps.push({ family: tb.name, type: tn, at: P(pl.back), level: levelName(lv), angle: pl.angle });
+    }
   }
   const famLines = [];
   for (const [nm, b] of boxFamilies) {

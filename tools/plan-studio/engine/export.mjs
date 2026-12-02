@@ -97,6 +97,8 @@ function levelOf(p, f, { elevation }) {
       ...(o.vent ? { vent: { route: o.vent.route, lengthFt: R4(o.vent.length), ok: o.vent.ok } } : {}),
       // Chris 2026-12-02: a recessed power and low-voltage box on the wall behind the TV.
       ...(o.kind === 'tv' ? { wallBox: 'recessed power and low-voltage box behind the TV' } : {}),
+      // Fireplace option: a direct-vent gas unit, vented through the outside wall, the TV above the mantel.
+      ...(o.kind === 'fireplace' ? { fireplace: { type: 'direct-vent gas', vent: 'through the outside wall behind it', hearth: 'non-combustible, 16 in deep, 12 in past each side of the opening', tvAbove: !!o.tvAbove, wallBox: 'recessed power and low-voltage box above the mantel' } } : {}),
       ...(o.builtIn ? { builtIn: true } : {}),
     })),
     fans: (plan.fans || []).map((x) => ({ room: x.room, cfm: x.cfm, to: 'outside' })),

@@ -182,6 +182,19 @@ def draw_object(d, o):
         poly(d, F, rect_uv(0, 0, 1, 1), width=med)
         cw = min(0.45, 1.6 / max(w, 0.1)); poly(d, F, [(0.5 - cw / 2, 1.08), (0.5 + cw / 2, 1.08), (0.5 + cw / 2, 1.08 + 1.6 / max(dp, .1)), (0.5 - cw / 2, 1.08 + 1.6 / max(dp, .1))], width=thin)
         return
+    if k == 'fireplace':
+        # Surround, firebox and the non-combustible hearth in front, dashed (IRC R1001.10). A direct-vent
+        # gas unit vents through the wall behind it; the TV hangs above the mantel.
+        poly(d, F, rect_uv(0, 0, 1, 1), width=med)
+        poly(d, F, [(0.28, 0.15), (0.72, 0.15), (0.8, 0.9), (0.2, 0.9)], width=thin)  # firebox, open to the room
+        hv = 1 + (16 / 12) / max(dp, .1)
+        for a, b in (((0, 1), (0, hv)), ((0, hv), (1, hv)), ((1, hv), (1, 1))):
+            dashed(d, F(*a), F(*b), INK, thin, 0.6, 0.15)
+        tv = o.get('fireplace', {}).get('tvAbove')
+        label_at(d, F, 0.5, 0.55, 'FP', F_SMALL)
+        # The note sits on the clear floor in front of the hearth, where the seating's view runs.
+        if tv: label_at(d, F, 0.5, hv + 1.0 / max(dp, .1), 'TV ABOVE', F_SMALL)
+        return
     if k == 'tv':
         poly(d, F, rect_uv(0.05, 0, 0.95, 0.2), width=med); label_at(d, F, 0.5, 0.6, 'TV'); return
     if k in ('rod', 'coat'):

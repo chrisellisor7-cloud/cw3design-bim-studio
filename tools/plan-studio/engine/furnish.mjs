@@ -54,6 +54,11 @@ export const OBJECTS = {
   sofa: { len: IN(83), deep: IN(37), cat: 'furniture', zone: { depth: 5, exclusive: true, path: false, why: 'coffee table at 18 in and seating group, 5 ft (FR 2; depth CHOSEN)' } },
   // Living focal point (Chris 2026-12-02): a 65 in TV over a 60 in media console on a solid wall.
   tv: { len: 5, deep: 1.5, cat: 'furniture', focal: true, zone: { depth: 0, exclusive: false, why: 'the viewing space in front is the sofa\'s' } },
+  // Fireplace option (Chris 2026-12-02): a direct-vent gas fireplace in a 5 ft surround, 2 ft deep, on
+  // an outside wall so it vents straight out, with the TV above the mantel. The hearth extension in
+  // front is 16 in deep and runs 12 in past each side of a 36 in firebox opening, beyond IRC
+  // R1001.10's 16 in and 8 in (a factory-built unit follows its listing, R1004.1; CHOSEN to meet both).
+  fireplace: { len: 5, deep: 2, cat: 'appliance', builtIn: true, tall: true, zone: { depth: IN(16), exclusive: false, why: 'hearth extension 16 in deep, 12 in past each side of the opening (IRC R1001.10; listing, R1004.1)' } },
   desk: { len: 5, deep: 2.5, cat: 'furniture', zone: { depth: 3, exclusive: true, path: false, why: 'desk chair, 36 in (CHOSEN)' } },
   rod: { deep: 2, cat: 'casework', zone: { depth: 2, exclusive: false, why: 'closet rod 24 in deep, 24 in to reach (FR 2 wardrobe module; reach CHOSEN)' } },
   shelves: { deep: IN(16), cat: 'casework', zone: { depth: 2.5, exclusive: false, why: 'pantry shelves, 30 in to reach (CHOSEN)' } },
@@ -405,20 +410,77 @@ function laundryCandidates(room, runs) {
 // between the seating and the TV. Glare from a window facing the screen is a review flag.
 export const TV = { solidWall: 8, view: [8, 12], diag: 65 };
 
+/**
+ * The solid stretch of a wall run around [s, s + len]: from the nearest window (or run end) before it to
+ * the nearest after it. 0 when a window falls inside [s, s + len]. Windows further along the same wall
+ * are fine; nothing may be behind the TV within that stretch.
+ */
+export function solidSpan(run, s, len) {
+  let lo = run.from; let hi = run.to;
+  for (const [a, b] of run.wins) {
+    if (b <= run.from + 1e-6 || a >= run.to - 1e-6) continue;
+    if (a < s + len - 1e-6 && b > s + 1e-6) return 0;
+    if (b <= s + 1e-6) lo = Math.max(lo, b);
+    else hi = Math.min(hi, a);
+  }
+  return hi - lo;
+}
+
+/** Positions along a run for an object of length len, centered on the solid stretches first. */
+function solidPositions(run, len) {
+  const out = [];
+  const wins = run.wins.filter(([a, b]) => b > run.from + 1e-6 && a < run.to - 1e-6).map(([a, b]) => [Math.max(a, run.from), Math.min(b, run.to)]);
+  const pieces = [run.from, ...wins.flat().sort((a, b) => a - b), run.to];
+  for (let i = 0; i + 1 < pieces.length; i += 2) {
+    const a = pieces[i]; const b = pieces[i + 1];
+    if (b - a < TV.solidWall - 1e-6) continue;
+    const mid = (a + b) / 2;
+    for (const off of [0, -0.5, 0.5, -1, 1]) {
+      const s = mid - len / 2 + off;
+      if (s >= a - 1e-6 && s + len <= b + 1e-6) out.push({ s, off, span: b - a });
+    }
+  }
+  return out;
+}
+
 export function tvCandidates(room, runs) {
   const spec = OBJECTS.tv; const out = [];
   for (const run of runs) {
-    if (run.to - run.from < TV.solidWall - 1e-6 || run.wins.length) continue;
-    const mid = (run.from + run.to) / 2;
-    for (const off of [0, -0.5, 0.5, -1, 1]) {
-      const s = mid - spec.len / 2 + off;
-      if (s < run.from || s + spec.len > run.to) continue;
+    for (const { s, off, span } of solidPositions(run, spec.len)) {
       // The floor in front of the console is the viewing space the sofa claims, so the TV keeps no zone of its own.
       const o = makeObject(room, 'tv', run, s, spec.len); o.zones = [];
-      out.push({ o, rank: Math.abs(off) - (run.to - run.from) * 0.01 });
+      out.push({ o, rank: Math.abs(off) - span * 0.01 });
     }
   }
   return out.sort((p, q) => p.rank - q.rank).map((c) => c.o);
+}
+
+// A fireplace needs an outside wall to vent through (direct vent), a solid stretch of at least 8 ft
+// so the TV above it has no window or door behind it, and is centered on that stretch.
+export const FIREPLACE = { opening: 3, hearth: IN(16), hearthSide: IN(8), mantel: 1 };
+
+export function fireplaceCandidates(room, runs) {
+  const spec = OBJECTS.fireplace; const out = [];
+  for (const run of runs) {
+    if (!run.exterior) continue;
+    // Windows flanking a fireplace are classic; the 8 ft around it stays solid for the TV above.
+    for (const { s, off, span } of solidPositions(run, spec.len)) {
+      const o = makeObject(room, 'fireplace', run, s, spec.len);
+      o.zones[0].kind = 'hearth';
+      // The TV hangs above the mantel (Chris 2026-12-02: a TV above a fireplace, never in it).
+      o.tvAbove = true; o.mount = 'above-fireplace';
+      out.push({ o, rank: Math.abs(off) - span * 0.01 });
+    }
+  }
+  return out.sort((p, q) => p.rank - q.rank).map((c) => c.o);
+}
+
+/** The floor a focal point claims in front of its wall: a fireplace's body and its hearth. */
+function focalShim(f) {
+  if (f.kind !== 'fireplace') return f;
+  const h = f.zones.find((z) => z.kind === 'hearth');
+  const r = f.rect; const z = h.rect;
+  return { ...f, rect: rect(Math.min(r.x0, z.x0), Math.min(r.y0, z.y0), Math.max(r.x1, z.x1), Math.max(r.y1, z.y1)) };
 }
 
 /** A sofa floating or against a wall, facing the TV squarely, its center 8 to 12 ft from the TV wall. */
@@ -439,7 +501,7 @@ export function sofaFacing(room, tv) {
       const view = tv.run.axis === 'h' ? rect(t0, Math.min(v0, near), t1, Math.max(v0, near)) : rect(Math.min(v0, near), t0, Math.max(v0, near), t1);
       if (Math.abs(near - v0) < 2) continue;
       const o = { room: room.name, kind: 'sofa', cat: spec.cat, rect: body, margin: null, run: null, tall: false, facing: [-fx, -fy],
-        zones: [{ kind: 'view', rect: view, exclusive: true, path: false }], view: D, faces: 'tv' };
+        zones: [{ kind: 'view', rect: view, exclusive: true, path: false }], view: D, faces: tv.kind };
       void R;
       out.push({ o, rank: Math.abs(D - 9) + Math.abs(off) * 0.5 });
     }
@@ -450,15 +512,30 @@ export function sofaFacing(room, tv) {
 const PICK_FROM = 12; // bath layouts compared for toilet privacy (CHOSEN)
 
 export function furnishRoom(room, list, plan, runs, pick = null) {
+  const res = furnishOnce(room, list, plan, runs, pick);
+  // A fireplace that fits no layout of the room (its outside walls are short, or the seating facing
+  // it would block a door) gives way to the TV wall, and the review says so.
+  if (!res.ok && list.includes('fireplace')) {
+    const alt = furnishOnce(room, list.map((k) => (k === 'fireplace' ? 'tv' : k)), plan, runs, pick);
+    if (alt.ok) return { ...alt, fireplaceDropped: `no layout fits a fireplace (${res.why || 'no outside wall'})` };
+  }
+  return res;
+}
+
+function furnishOnce(room, list, plan, runs, pick = null) {
   // With pick, up to PICK_FROM complete layouts are found and the one pick rates highest is kept.
   const sols = [];
   // The TV goes only where a solid wall allows it; the sofa then faces it. Without a TV wall the sofa
   // goes on a wall as before and the room is flagged for having no focal point.
-  const hasTv = list.includes('tv') && tvCandidates(room, runs).length > 0;
-  const options = list.filter((k) => k !== 'tv' || hasTv).map((k) => {
+  // A fireplace needs an outside wall; where the room has none long enough, the TV stands in for it.
+  if (list.includes('fireplace') && !fireplaceCandidates(room, runs).length) list = list.map((k) => (k === 'fireplace' ? 'tv' : k));
+  const hasFire = list.includes('fireplace');
+  const hasTv = hasFire || (list.includes('tv') && tvCandidates(room, runs).length > 0);
+  const options = list.filter((k) => k !== 'tv' || (hasTv && !hasFire)).map((k) => {
     if (k === 'laundry') return laundryCandidates(room, runs);
     if (k === 'tv') return tvCandidates(room, runs).map((o) => [o]);
-    if (k === 'sofa' && hasTv) return (placed) => sofaFacing(room, placed.find((o) => o.kind === 'tv')).map((o) => [o]);
+    if (k === 'fireplace') return fireplaceCandidates(room, runs).map((o) => [o]);
+    if (k === 'sofa' && hasTv) return (placed) => sofaFacing(room, focalShim(placed.find((o) => o.kind === 'tv' || o.kind === 'fireplace'))).map((o) => [o]);
     return candidates(room, k, runs, plan).map((o) => [o]);
   });
   let budget = 40000; // 4000 ran out in 10.5 by 12 primary baths that do have a layout
@@ -1105,7 +1182,8 @@ export function checkObjects(rooms, plan, fixtures) {
   for (const r of rooms) {
     const need = r.type === 'kitchen' ? ['fridge', 'range', 'sink', 'dishwasher'] : (objectsFor(r) || []).flatMap((k) => (k === 'laundry' ? [] : [k]));
     const have = new Set((byRoom[r.name] || []).map((o) => o.kind));
-    const missing = need.filter((k) => !have.has(k));
+    // A fireplace with the TV above it is the room's TV, and a TV stands in where no outside wall takes a fireplace.
+    const missing = need.filter((k) => ((k === 'tv' || k === 'fireplace') ? !(have.has('tv') || have.has('fireplace')) : !have.has(k)));
     if (r.type === 'laundry' && !have.has('washer') && !have.has('stack')) missing.push('washer and dryer');
     if (need.length || r.type === 'laundry') add('objects-present', `${r.name} holds its ${r.type === 'kitchen' ? 'appliances' : 'fixtures and furniture'}`, !missing.length, missing.length ? `missing ${missing.join(', ')}` : 'all placed', 'Chris 2026-12-02');
   }
@@ -1121,11 +1199,25 @@ export function checkObjects(rooms, plan, fixtures) {
     const list = byRoom[r.name] || [];
     const focal = list.filter((o) => o.kind === 'tv' || o.kind === 'fireplace');
     const seat = list.find((o) => o.kind === 'sofa');
+    if ((objectsFor(r) || []).includes('fireplace')) {
+      const fp = focal.some((o) => o.kind === 'fireplace');
+      flag('fireplace-option', `${r.name} has the fireplace that was asked for`, fp, fp ? 'on an outside wall with the TV above it' : 'no layout of this room fits one, so the TV wall stands in', 'Chris 2026-12-02 (fireplace option)');
+    }
     flag('focal-point', `${r.name} has one focal point and the seating faces it`, focal.length && seat && seat.faces, focal.length ? `${focal.map((o) => o.kind).join(' and ')}; seating ${seat && seat.faces ? 'faces it' : 'does not face it'}` : 'no solid wall for a TV and no fireplace', 'Chris 2026-12-02 (focal point)');
-    for (const tv of focal.filter((o) => o.kind === 'tv')) {
+    // A fireplace: on an outside wall for its direct vent, with its hearth extension clear and on the floor.
+    for (const fp of focal.filter((o) => o.kind === 'fireplace')) {
+      const h = fp.zones.find((z) => z.kind === 'hearth');
+      const deepH = h ? (fp.run.axis === 'h' ? h.rect.y1 - h.rect.y0 : h.rect.x1 - h.rect.x0) : 0;
+      const side = (fp.len - FIREPLACE.opening) / 2;
+      add('fireplace-hearth', `${r.name}: the hearth extension is at least 16 in deep and 8 in past each side of the firebox opening`, deepH >= FIREPLACE.hearth - 1e-6 && side >= FIREPLACE.hearthSide - 1e-6, `${Math.round(deepH * 12)} in deep, ${Math.round(side * 12)} in each side`, 'IRC R1001.10; listing, R1004.1');
+      const runs = wallRuns(r, plan).filter((u) => u.axis === fp.run.axis && Math.abs(u.at - fp.run.at) < 1e-6 && u.from <= fp.s + 1e-6 && u.to >= fp.s + fp.len - 1e-6);
+      add('fireplace-vent', `${r.name}: the direct-vent fireplace is on an outside wall`, !!(runs[0] && runs[0].exterior), runs[0] && runs[0].exterior ? 'vents straight out' : 'not on an outside wall', 'listing, R1004.1; IRC G2427.8');
+    }
+    for (const tv of focal.filter((o) => o.kind === 'tv' || o.tvAbove)) {
       const runs = wallRuns(r, plan).filter((u) => u.axis === tv.run.axis && Math.abs(u.at - tv.run.at) < 1e-6 && u.from <= tv.s + 1e-6 && u.to >= tv.s + tv.len - 1e-6);
       const run = runs[0];
-      add('tv-wall', `${r.name}: the TV is on a solid wall at least 8 ft long with no door or window behind it`, run && run.to - run.from >= TV.solidWall - 1e-6 && !run.wins.length, run ? `${(run.to - run.from).toFixed(1)} ft of wall, ${run.wins.length} windows` : 'not on a wall', 'Chris 2026-12-02');
+      const solid = run ? solidSpan(run, tv.s, tv.len) : 0;
+      add('tv-wall', `${r.name}: the TV is on a solid wall at least 8 ft long with no door or window behind it`, solid >= TV.solidWall - 1e-6, run ? `${solid.toFixed(1)} ft of solid wall around the TV` : 'not on a wall', 'Chris 2026-12-02');
       if (seat && seat.view != null) {
         flag('tv-distance', `${r.name}: seating 8 to 12 ft from the TV (1.5 to 2.5 times a 65 in screen)`, seat.view >= TV.view[0] - 1e-6 && seat.view <= TV.view[1] + 1e-6, `${seat.view.toFixed(1)} ft from the TV wall to the middle of the sofa`, 'viewing guides, CHOSEN 65 in screen');
       }
@@ -1133,7 +1225,7 @@ export function checkObjects(rooms, plan, fixtures) {
       const opp = plan.windows.filter((w) => w.room === r.name && w.seg.axis === tv.run.axis && Math.abs(w.seg.at - tv.run.at) > 1e-6);
       flag('tv-glare', `${r.name}: no window faces the TV screen`, !opp.length, opp.length ? `${opp.length} window${opp.length > 1 ? 's' : ''} on the wall opposite the TV` : 'windows are to the side', 'Chris 2026-12-02 (glare)');
       // Never a TV in a firebox or its opening or clearances; above the mantel is fine.
-      for (const fp of list.filter((o) => o.kind === 'fireplace')) {
+      for (const fp of list.filter((o) => o.kind === 'fireplace' && o !== tv)) {
         const inFire = tv.mount !== 'above-fireplace' && (overlaps(tv.rect, fp.rect) || fp.zones.some((z) => overlaps(tv.rect, z.rect)));
         add('tv-fireplace', `${r.name}: the TV is never in the fireplace, its opening or its hearth clearance`, !inFire, inFire ? 'the TV sits in the fireplace' : 'clear', 'Chris 2026-12-02');
       }

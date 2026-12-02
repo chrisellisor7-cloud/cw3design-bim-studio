@@ -179,7 +179,7 @@ export function buildOpenings(rooms, adjacency, options = {}) {
 
   // Windows.
   const repairs = [];
-  const windows = placeWindows(rooms, runsByRoom, doors, repairs);
+  const windows = placeWindows(rooms, runsByRoom, doors, repairs, options.fireplace ? fireplaceWall(living, runsByRoom, doors) : null);
 
   // Patio sliders are glazed doors: safety glass (IRC R308.4.1).
   for (const d of doors) if (d.kind === 'slider') d.tempered = true;
@@ -203,12 +203,27 @@ export const SLIDER_OPEN = 0.45; // a patio slider opens one of its two panels
 /** Floor depth a window wall daylights, measured into the room. */
 export const runDepth = (run, r) => (run.axis === 'h' ? depth(r) : width(r));
 
-function placeWindows(rooms, runsByRoom, doors, repairs = []) {
+// Fireplace option (Chris 2026-12-02): the living room's longest outside wall with no door on it
+// keeps 8 ft solid at its middle for a direct-vent fireplace with the TV above it. Windows may
+// flank it where the wall is long enough.
+export const FIREPLACE_WALL = 8;
+function fireplaceWall(living, runsByRoom, doors) {
+  if (!living) return null;
+  const runs = (runsByRoom[living.name] || []).filter((q) => q.to - q.from >= FIREPLACE_WALL);
+  const free = runs.filter((q) => !doors.some((d) => d.seg.axis === q.axis && Math.abs(d.seg.at - q.at) < 1e-6 && d.c + d.w / 2 > q.from && d.c - d.w / 2 < q.to));
+  const run = (free.length ? free : runs).sort((u, v) => (v.to - v.from) - (u.to - u.from))[0];
+  if (!run) return null;
+  const mid = (run.from + run.to) / 2;
+  return { room: living.name, run, span: [mid - FIREPLACE_WALL / 2, mid + FIREPLACE_WALL / 2] };
+}
+
+function placeWindows(rooms, runsByRoom, doors, repairs = [], hearth = null) {
   const out = [];
   const doorSpans = (run) => doors
     .filter((d) => d.seg.axis === run.axis && Math.abs(d.seg.at - run.at) < 1e-6)
     .map((d) => [d.c - d.w / 2 - 0.5, d.c + d.w / 2 + 0.5]);
   const used = new Map(); // run -> occupied intervals
+  if (hearth) used.set(hearth.run, [hearth.span]);
   const tryPlace = (room, run, kind) => {
     const spec = WINDOW[kind];
     const busy = [...doorSpans(run), ...(used.get(run) || [])];

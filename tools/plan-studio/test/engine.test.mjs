@@ -277,3 +277,23 @@ test('BIM Studio builds the plan: room areas match, every opening is placed and 
   const got = sched.rows.map((row) => row[1]).sort((a, b) => a - b);
   want.forEach((a, i) => assert.ok(Math.abs(a - got[i]) < 0.05, `room area ${got[i]} m² vs plan ${a.toFixed(2)} m²`));
 });
+
+test('fireplace option: a direct-vent fireplace on an outside wall, hearth clear, TV above, seating facing it', () => {
+  const model = createHouseModel({ options: { fireplace: true } });
+  const res = generateOptions(model, { count: 1, tries: 80, seed: 2 });
+  assert.ok(res.options.length, 'a passing plan with the fireplace option');
+  const plan = res.options[0];
+  const fp = plan.fixtures.fixtures.find((o) => o.kind === 'fireplace');
+  assert.ok(fp, 'the living room has a fireplace');
+  assert.equal(fp.tvAbove, true);
+  assert.ok(!plan.fixtures.fixtures.some((o) => o.kind === 'tv' && o.room === fp.room), 'no second TV in the living room');
+  const ids = Object.fromEntries(plan.review.checks.filter((c) => c.id.startsWith('fireplace') || c.id === 'tv-wall').map((c) => [c.id, c.ok]));
+  assert.deepEqual(ids, { 'fireplace-hearth': true, 'fireplace-vent': true, 'tv-wall': true });
+  // No window within the 8 ft solid stretch around the fireplace.
+  const wins = plan.plan.windows.filter((w) => w.room === fp.room && w.seg.axis === fp.run.axis && Math.abs(w.seg.at - fp.run.at) < 1e-6);
+  const mid = fp.s + fp.len / 2;
+  for (const w of wins) assert.ok(Math.abs(w.c - mid) - w.w / 2 >= 4 - 1e-6, 'window clear of the fireplace wall');
+  const out = toCw3Plan2(plan);
+  const ex = out.levels[0].objects.find((o) => o.kind === 'fireplace');
+  assert.equal(ex.fireplace.tvAbove, true);
+});

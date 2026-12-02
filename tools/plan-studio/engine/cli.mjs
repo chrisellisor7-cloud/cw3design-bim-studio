@@ -2,7 +2,7 @@
 // Generate plan options from a blank house model and write, for each passing option, its
 // cw3-plan/2 JSON, its drawing, and its review. Usage:
 //   node engine/cli.mjs <out-dir> [--template two-story|gallery-ranch] [--count 3] [--tries 600] [--seed 1]
-//        [--genkan] [--engawa] [--tatami] [--north <degrees clockwise from plan up>]
+//        [--genkan] [--engawa] [--tatami] [--fireplace] [--north <degrees clockwise from plan up>]
 //        [--bim] [--bimcraft <path to bimcraft-cli>]
 // --bim also writes each option's BIM Studio command script (option-N.bimcraft.txt). With --bimcraft, or the
 // BIMCRAFT_CLI environment variable, it builds each option in BIM Studio: option-N.bimc and .ifc, each floor
@@ -28,7 +28,7 @@ const nIdx = args.indexOf('--north');
 // Japanese layout options and site north: --genkan --engawa --tatami --north <degrees>
 const model = createHouseModel({
   ...(template ? { template } : {}),
-  options: { genkan: flag('genkan'), engawa: flag('engawa'), tatami: flag('tatami') },
+  options: { genkan: flag('genkan'), engawa: flag('engawa'), tatami: flag('tatami'), fireplace: flag('fireplace') },
   ...(nIdx >= 0 ? { site: { northDeg: Number(args[nIdx + 1]) } } : {}),
 });
 const bIdx = args.indexOf('--bimcraft');

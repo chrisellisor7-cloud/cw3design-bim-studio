@@ -44,6 +44,8 @@ export function buildPlan(model, params) {
   const options = model.options || {};
   // Genkan option: the entry also holds a shoe cabinet.
   if (options.genkan) for (const r of rooms.filter((q) => q.type === 'entry')) r.objects = [...(r.objects || ['coat']), 'getabako'];
+  // Fireplace option: a direct-vent gas fireplace with the TV above it, in place of the TV wall.
+  if (options.fireplace) for (const r of rooms.filter((q) => q.type === 'living')) r.objects = ['fireplace', 'sofa'];
 
   // Doors, windows and objects, one floor at a time.
   const floors = levels.map((L) => {
@@ -51,7 +53,7 @@ export function buildPlan(model, params) {
     const names = new Set(rl.map((r) => r.name));
     const adjL = adjacency.filter((l) => names.has(l.a) && names.has(l.b));
     const reserve = (lay.landings || []).filter((z) => z.level === L).map(({ also, ...z }) => z);
-    const plan = buildOpenings(rl, adjL, { doorEnd: lay.params.doorEnd, reserve });
+    const plan = buildOpenings(rl, adjL, { doorEnd: lay.params.doorEnd, reserve, fireplace: !!options.fireplace });
     laundrySpec(rl, plan);
     // A two-story house has a 9 ft main floor (the stair is drawn for it), and 9 ft ceilings carry
     // 8 ft window and slider heads in common US practice (CHOSEN). Sills stay where they were, so

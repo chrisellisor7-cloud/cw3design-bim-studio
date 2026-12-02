@@ -30,7 +30,8 @@ export function createHouseModel(overrides = {}) {
     //   genkan  a flush tile genkan inside the front door with a shoe cabinet (getabako)
     //   engawa  a covered veranda along the back of the gathering rooms
     //   tatami  bedrooms and the office sized to whole tatami (about 3 by 6 ft) where they can be
-    options: { genkan: false, engawa: false, tatami: false, ...(overrides.options || {}) },
+    //   fireplace  a direct-vent gas fireplace on an outside wall of the living room, TV above the mantel
+    options: { genkan: false, engawa: false, tatami: false, fireplace: false, ...(overrides.options || {}) },
     layers: { fengShui: true, japanese: true, ...(overrides.layers || {}) },
     program: null,
     adjacency: null,
