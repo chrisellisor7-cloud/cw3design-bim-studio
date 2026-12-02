@@ -1568,15 +1568,49 @@ fn cell(v: &Value) -> String {
     }
 }
 
+/// The table as a schedule shows it in `units` (lengths to a project's `decimals`): its headings, its rows' cells, and
+/// its totals' when it has them, each as [`shown_to`] writes it.
+pub fn shown_table(t: &Table, units: Units, decimals: Option<u8>) -> (Vec<String>, Vec<Vec<String>>, Option<Vec<String>>) {
+    let headings = t.columns.iter().map(|c| heading(units, c)).collect();
+    let row = |r: &Vec<Value>| -> Vec<String> { r.iter().enumerate().map(|(i, v)| shown_to(units, decimals, kind_at(t, i), v)).collect() };
+    (headings, t.rows.iter().map(row).collect(), t.totals.as_ref().map(row))
+}
+
+/// The kind of the table's `i`th column; text past its last.
+fn kind_at(t: &Table, i: usize) -> Kind {
+    t.columns.get(i).map_or(Kind::Text, |c| c.kind)
+}
+
 /// The table as CSV: its headings (in metric), its rows, then its totals. Text a spreadsheet would
 /// take for a formula (`=`, `+`, `-`, `@` first) starts with a `'`.
 pub fn to_csv(t: &Table) -> String {
+    csv(t, None)
+}
+
+/// The table as CSV as the schedule shows it in `units` ([`shown_table`]): areas in m² or ft², lengths as drawings write
+/// them, `9'-10 1/8"` in feet and inches.
+pub fn to_csv_in(t: &Table, units: Units, decimals: Option<u8>) -> String {
+    csv(t, Some((units, decimals)))
+}
+
+fn csv(t: &Table, shown: Option<(Units, Option<u8>)>) -> String {
     let quote = |s: String| if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s };
     let text = |s: String| if s.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{s}") } else { s };
-    let mut out = t.columns.iter().map(|c| quote(text(heading(Units::Millimetres, c)))).collect::<Vec<_>>().join(",");
+    let units = shown.map_or(Units::Millimetres, |(u, _)| u);
+    let mut out = t.columns.iter().map(|c| quote(text(heading(units, c)))).collect::<Vec<_>>().join(",");
     out.push('\n');
     for row in t.rows.iter().chain(&t.totals) {
-        let cells: Vec<String> = row.iter().map(|v| quote(if v.is_string() { text(cell(v)) } else { cell(v) })).collect();
+        let cells: Vec<String> = row
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let s = match shown {
+                    Some((u, d)) => shown_to(u, d, kind_at(t, i), v),
+                    None => cell(v),
+                };
+                quote(if v.is_string() { text(s) } else { s })
+            })
+            .collect();
         out.push_str(&cells.join(","));
         out.push('\n');
     }
@@ -1588,6 +1622,51 @@ pub fn to_csv(t: &Table) -> String {
 pub fn to_xlsx(t: &Table, name: &str) -> Vec<u8> {
     let (headings, rows) = cells(t);
     crate::xlsx::workbook(name, &headings, &rows)
+}
+
+/// [`to_xlsx`] as the schedule shows it in `units`: areas as numbers in m² or ft², lengths as numbers in mm, cm, m or
+/// decimal feet, or, in inches and feet and inches, as text as drawings write them; headings say m² or ft².
+pub fn to_xlsx_in(t: &Table, name: &str, units: Units, decimals: Option<u8>) -> Vec<u8> {
+    let (headings, rows) = cells_in(t, units, decimals);
+    crate::xlsx::workbook(name, &headings, &rows)
+}
+
+/// The table's headings, and its rows and totals as a spreadsheet's cells in `units` ([`to_xlsx_in`]).
+fn cells_in(t: &Table, units: Units, decimals: Option<u8>) -> (Vec<String>, Vec<Vec<crate::xlsx::Cell>>) {
+    use crate::xlsx::Cell;
+    // A length's unit in mm, where a spreadsheet can sum it as a number.
+    let per = match units {
+        Units::Millimetres => Some(1.0),
+        Units::Centimetres => Some(10.0),
+        Units::Metres => Some(1000.0),
+        Units::Feet => Some(304.8),
+        Units::Inches | Units::FeetInches => None,
+    };
+    let headings: Vec<String> = t.columns.iter().map(|c| heading(units, c)).collect();
+    let rows = t
+        .rows
+        .iter()
+        .chain(&t.totals)
+        .map(|row| {
+            row.iter()
+                .enumerate()
+                .map(|(i, v)| match (v, kind_at(t, i)) {
+                    (Value::Number(x), Kind::Area) => {
+                        x.as_f64().map_or(Cell::Empty, |m2| Cell::Number((units.area(m2 * 1e6).0 * 100.0).round() / 100.0))
+                    }
+                    (Value::Number(x), Kind::Length) => match (x.as_f64(), per) {
+                        (Some(mm), Some(per)) => Cell::Number((mm / per * 1e6).round() / 1e6),
+                        (Some(_), None) => Cell::Text(shown_to(units, decimals, Kind::Length, v)),
+                        (None, _) => Cell::Empty,
+                    },
+                    (Value::Number(x), _) => x.as_f64().map_or(Cell::Empty, Cell::Number),
+                    (Value::Null, _) => Cell::Empty,
+                    (v, _) => Cell::Text(cell(v)),
+                })
+                .collect()
+        })
+        .collect();
+    (headings, rows)
 }
 
 /// The table as an OpenDocument spreadsheet (`.ods`) of one sheet named `name`, as [`to_xlsx`] writes it.
@@ -1871,6 +1950,28 @@ mod tests {
         let e = check(&m, &multi(&["door"], &["Sill"])).unwrap_err();
         assert!(e.contains("Sill") && e.contains("Category"), "{e}");
         assert_eq!(defaults(MULTI).len(), 11);
+    }
+
+    #[test]
+    fn a_spreadsheet_in_feet_keeps_areas_and_decimal_lengths_as_numbers_it_can_sum() {
+        use crate::xlsx::Cell;
+        let column = |h: &str, kind| Column { heading: h.into(), kind };
+        let t = Table {
+            columns: vec![column("Name", Kind::Text), column("Area", Kind::Area), column("Perimeter", Kind::Length)],
+            rows: vec![vec![json!("Kitchen"), json!(18.0), json!(18000.0)]],
+            ids: Vec::new(),
+            totals: Some(vec![Value::Null, json!(18.0), Value::Null]),
+        };
+        let (headings, rows) = cells_in(&t, Units::FeetInches, None);
+        assert_eq!(headings, ["Name", "Area (ft²)", "Perimeter"]);
+        assert_eq!(rows[0], [Cell::Text("Kitchen".into()), Cell::Number(193.75), Cell::Text("59'-0 11/16\"".into())]);
+        assert_eq!(rows[1], [Cell::Empty, Cell::Number(193.75), Cell::Empty]);
+        let (_, rows) = cells_in(&t, Units::Feet, None);
+        assert_eq!(rows[0][2], Cell::Number(59.055118));
+        let (headings, rows) = cells_in(&t, Units::Metres, None);
+        assert_eq!((headings[1].as_str(), &rows[0][1], &rows[0][2]), ("Area (m²)", &Cell::Number(18.0), &Cell::Number(18.0)));
+        // As CSV, the cells as the schedule shows them.
+        assert_eq!(to_csv_in(&t, Units::FeetInches, None), "Name,Area (ft²),Perimeter\nKitchen,193.75,\"59'-0 11/16\"\"\"\n,193.75,\n");
     }
 
     #[test]

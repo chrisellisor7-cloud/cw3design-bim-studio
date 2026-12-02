@@ -38,6 +38,11 @@ every stock length of its framing type), Level, Key and Count. Grouped by Role, 
 A table goes to a file as CSV (`schedule::to_csv`, text a spreadsheet would read as a formula guarded with `'`) or, for a path
 ending `.xlsx`, as a workbook of one sheet (`schedule::to_xlsx` over `xlsx.rs`, which writes the parts and the zip by hand on
 `flate2`): headings in bold, numbers as numbers so they sum, text as inline strings, which a spreadsheet never takes for a formula.
+Both are in millimetres and m² unless the `schedule` command is given `units` (a unit, or `project` for the project's own):
+then the response adds `shown`, the table as the schedule reads in them (`schedule::shown_table`), and the file is written
+so: a CSV's cells as `shown` has them (`schedule::to_csv_in`), a workbook's areas in m² or ft² and its lengths in mm, cm, m
+or decimal feet as numbers, in inches or feet and inches as text as drawings write them (`schedule::to_xlsx_in`). The
+command's own `columns` and `rows` stay in millimetres and m², as every command's do.
 
 ## The same numbers as Revit
 

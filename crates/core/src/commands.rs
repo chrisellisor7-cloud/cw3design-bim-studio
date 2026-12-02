@@ -3324,7 +3324,7 @@ other_files(
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, template?, host?, level?, show?, path?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, template?, host?, level?, show?, path?, units?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
          stairs, ramps, railings, levels or sheets; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
@@ -3353,7 +3353,11 @@ other_files(
          given with it replace the template's. `template` \"materials_summary\" (`level` a level's name or id) makes a \
          schedule of beams, columns, structural columns, footings, strip footings and floors, by level and category, with their count, \
          volume, formwork area and rebar weight, each totalled, as `quantities` works them out; it cannot split by a project parameter, \
-         which `quantities` with `by` does",
+         which `quantities` with `by` does. `units` (mm, cm, m, in, ft, ft-in, or `project` for the project's own) adds `shown`, the \
+         table as the schedule reads in them ({units, columns, rows, totals?}, each cell text: areas in m² or ft² to two places, \
+         lengths as drawings write them, 9'-10 1/8\" in ft-in), and writes the file so: a .csv's cells as `shown` has them, an \
+         .xlsx's areas and metric or decimal-feet lengths as numbers it can sum; without it the table, its file and \
+         `columns` and `rows` stay in mm and m²",
         schedule,
         Files::Write,
     ),
@@ -6458,6 +6462,14 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         return schedule(s, &Value::Object(q));
     }
     let m = &s.model;
+    // The units the table is shown in, and its file written: none, millimetres and m² as every command keeps them.
+    let shown_in = match string(c, p, "units")? {
+        None => None,
+        Some(u) if u.trim().eq_ignore_ascii_case("project") => Some((m.units, m.decimals)),
+        Some(u) => {
+            Some((Units::from_name(&u).ok_or_else(|| bad(c, format!("`units` is mm, cm, m, in, ft, ft-in or project, not `{u}`")))?, None))
+        }
+    };
     let name = string(c, p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     let cat = match string(c, p, "category")? {
         Some(k) if !schedule::categories().contains(&category(&k).as_str()) && category(&k) != schedule::MULTI => {
@@ -6535,11 +6547,16 @@ fn schedule(s: &mut Session, p: &Value) -> R {
             m.check().map_err(|e| bad(c, e))?;
         }
         // A workbook for a path ending .xlsx, else CSV.
-        let bytes = if path.to_lowercase().ends_with(".xlsx") {
-            let sheet = if sc.name.is_empty() { category(&sc.of) } else { sc.name.clone() };
-            crate::schedule::to_xlsx(&t, &sheet)
-        } else {
-            crate::schedule::to_csv(&t).into_bytes()
+        let bytes = match (path.to_lowercase().ends_with(".xlsx"), shown_in) {
+            (true, shown) => {
+                let sheet = if sc.name.is_empty() { category(&sc.of) } else { sc.name.clone() };
+                match shown {
+                    Some((u, d)) => crate::schedule::to_xlsx_in(&t, &sheet, u, d),
+                    None => crate::schedule::to_xlsx(&t, &sheet),
+                }
+            }
+            (false, Some((u, d))) => crate::schedule::to_csv_in(&t, u, d).into_bytes(),
+            (false, None) => crate::schedule::to_csv(&t).into_bytes(),
         };
         std::fs::write(&path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
     }
@@ -6548,6 +6565,13 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     let mut out = json!({"id": id, "name": sc.name, "category": category(&sc.of), "columns": columns, "rows": t.rows, "elements": t.ids, "available": available});
     if category(&sc.of) == schedule::MULTI {
         out["categories"] = json!(schedule::listed(&sc));
+    }
+    if let Some((u, d)) = shown_in {
+        let (headings, rows, totals) = crate::schedule::shown_table(&t, u, d);
+        out["shown"] = json!({"units": u.name(), "columns": headings, "rows": rows});
+        if let Some(totals) = totals {
+            out["shown"]["totals"] = json!(totals);
+        }
     }
     if let Some(totals) = t.totals {
         out["totals"] = json!(totals);

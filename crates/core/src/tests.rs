@@ -7964,3 +7964,37 @@ fn a_wall_of_an_unknown_type_says_its_area_is_unknown() {
     assert!(warnings.iter().any(|w| w.contains(&format!("wall {id}")) && w.contains("No Such Type")), "{warnings:?}");
     assert!(m.quantities(id).is_none(), "no area is known");
 }
+
+#[test]
+fn a_schedule_shows_and_writes_its_table_in_the_units_asked() {
+    use crate::units::Units;
+    let mut s = Session::new();
+    flat(&mut s);
+    let fields = json!(["Name", {"name": "Area", "total": true}, "Perimeter"]);
+    let dir = std::env::temp_dir().join(format!("bimcraft-schedule-units-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let csv = dir.join("rooms.csv");
+    let p = json!({"name": "Rooms", "category": "rooms", "fields": fields, "sort": ["Name"], "units": "ft-in", "path": csv});
+    let r = run(&mut s, "schedule", p);
+    // The command's own table stays in mm and m²; `shown` is the schedule as it reads in feet and inches.
+    assert_eq!(r["columns"], json!(["Name", "Area (m²)", "Perimeter"]));
+    assert_eq!((r["shown"]["units"].clone(), r["shown"]["columns"].clone()), (json!("ft-in"), json!(["Name", "Area (ft²)", "Perimeter"])));
+    let perimeter = |row: usize| Units::FeetInches.length(r["rows"][row][2].as_f64().unwrap());
+    assert_eq!(r["shown"]["rows"][0], json!(["Kitchen", "193.75", perimeter(0)]));
+    assert_eq!(r["shown"]["rows"][1][1], json!("322.92"));
+    assert_eq!(r["shown"]["totals"], json!(["", "516.67", ""]));
+    // The file reads as the schedule does, a length with its inch marks quoted.
+    let text = std::fs::read_to_string(&csv).unwrap();
+    let kitchen = format!("Kitchen,193.75,\"{}\"", perimeter(0).replace('"', "\"\""));
+    assert!(text.starts_with("Name,Area (ft²),Perimeter\n") && text.contains(&kitchen), "{text}");
+    // `project` is the project's own units; none leaves the table and its file in millimetres, as before.
+    run(&mut s, "units", json!({"length": "m"}));
+    let r = run(&mut s, "schedule", json!({"name": "Rooms", "units": "project"}));
+    assert_eq!((r["shown"]["units"].clone(), r["shown"]["rows"][0][1].clone()), (json!("m"), json!("18.00")));
+    let r = run(&mut s, "schedule", json!({"name": "Rooms", "path": csv}));
+    assert!(r.get("shown").is_none(), "{r}");
+    assert!(std::fs::read_to_string(&csv).unwrap().starts_with("Name,Area (m²),Perimeter\nKitchen,18.0,"));
+    let e = s.execute("schedule", &json!({"name": "Rooms", "units": "yards"})).unwrap_err();
+    assert!(e.contains("yards") && e.contains("ft-in") && e.contains("project"), "{e}");
+    std::fs::remove_dir_all(&dir).ok();
+}
