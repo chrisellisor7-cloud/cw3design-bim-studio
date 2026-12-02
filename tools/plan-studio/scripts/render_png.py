@@ -1,4 +1,6 @@
-# Draw a cw3-plan/2 JSON file as a PNG with Pillow: python3 scripts/render_png.py plan.json out.png
+# AI copy: a cw3-plan/2 JSON file drawn as a flat, color-coded PNG for machine checks (vision
+# model review, zone overlap): python3 scripts/render_png.py plan.json out.png
+# The human copy, drawn to drafting conventions, is scripts/render_drafting.py.
 # Options: --zones draws each object's use zones; --bagua draws the bagua grid on the main floor.
 # A two-story plan draws its floors one above the other, main floor on top. Labels use DejaVu Sans,
 # sized to read on a phone: room names bold, sizes in feet and inches.

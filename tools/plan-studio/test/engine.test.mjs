@@ -200,3 +200,16 @@ test('front-door bath preference: no bath off the entry, no toilet in view of th
   plan.walls.push({ axis: 'h', at: 5, from: 0, to: 10, level: 0 });
   assert.deepEqual(toiletsSeenFromFront(front, rooms, plan, [{ kind: 'toilet', room: 'Entry', rect: rect(4, 6, 6, 8.5), level: 0 }]), []);
 });
+
+test('both drawing copies render: drafting sheets for people, flat colors for the AI checks', async () => {
+  const { dirname } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  try { execFileSync('python3', ['-c', 'import PIL']); } catch { return; }   // Pillow not installed here
+  const here = dirname(fileURLToPath(import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'sheets-'));
+  const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
+  writeFileSync(join(dir, 'plan.json'), JSON.stringify(toCw3Plan2(p, { label: 'test' })));
+  execFileSync('python3', [join(here, '../scripts/render_drafting.py'), join(dir, 'plan.json'), join(dir, 'h')]);
+  execFileSync('python3', [join(here, '../scripts/render_png.py'), join(dir, 'plan.json'), join(dir, 'ai.png')]);
+  for (const f of ['h-A101.png', 'h-A102.png', 'h.pdf', 'ai.png']) assert.ok(existsSync(join(dir, f)), f);
+});
