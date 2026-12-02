@@ -31,6 +31,12 @@ export function buildGraph(rooms, plan) {
     const gapW = o.gap[1] - o.gap[0];
     if (o.seg.len >= 3 && gapW >= 2.5) edgesOut.push(add(o.a, o.b, 'open', Math.min(gapW, 8) * 12, pt));
   }
+  // Stairs join the floors: one edge per stair, as long as the walk up it.
+  for (const st of plan.stairs || []) {
+    const e = { a: st.a, b: st.b, via: 'stair', clearIn: st.clearIn, point: st.point, len: st.len, passable: true, stair: true };
+    adj[st.a].push({ to: st.b, e }); adj[st.b].push({ to: st.a, e });
+    edgesOut.push(e);
+  }
   return { nodes, adj, edges: edgesOut, byName };
 }
 

@@ -19,8 +19,14 @@ no site baked in. Generation runs in this order:
 
 1. `program.mjs` lists the rooms, their target and limit areas, minimum sizes and a reason for each.
 2. `adjacency.mjs` is the graph of required links (doors and open connections), preferred links and keep-aparts.
-3. `templates/gallery-ranch.mjs` lays out circulation first (entry and a 48 in hall), then fits the rooms around it.
-   The hall is 48 in, not 42, because the door at the hall's end needs 4 in of wall on each side of a 36 in door.
+3. A template lays out circulation first, then fits the rooms around it. The default is `templates/two-story.mjs`,
+   the most common new house in the Pacific division: two stories, three bedrooms upstairs, an attached two-car
+   garage, the family entry through the mudroom and the guest entry at the foyer with a powder room. Its switchback
+   stair (`stair.mjs`) is checked against IRC R311.7: risers, treads, width, headroom, landings, handrails and
+   guards. Upstairs windows keep 24 in sills (R312.2), and smoke and CO alarms follow R314 and R315. Each floor gets
+   its doors, windows and furniture separately, and the floors join at the stair for the walks. The one-story
+   `templates/gallery-ranch.mjs` is the second option (`--template gallery-ranch`); its hall is 48 in because the
+   door at the hall's end needs 4 in of wall on each side of a 36 in door.
 4. `openings.mjs` places doors from the graph (swing zones may not clash), the front door into the entry, the
    garage door into the mudroom, and windows for light, egress and tempered glass. `fixtures.mjs` places the
    tub, toilet, vanities, washer and dryer, air handler and the kitchen counters and work triangle.
@@ -33,11 +39,13 @@ no site baked in. Generation runs in this order:
 `export.mjs` writes `cw3-plan/2` JSON for the inspector and the app; `svg.mjs` draws a passing plan.
 
 ```
-node engine/cli.mjs out/ --count 3 --tries 800 --seed 1
+node engine/cli.mjs out/ --count 3 --tries 800 --seed 1                      # two-story (default)
+node engine/cli.mjs out/ --template gallery-ranch --count 3 --tries 800  # one-story ranch
 node --test test/*.test.mjs
 CW3_INSPECTOR=/path/to/layout_checks.py node --test test/*.test.mjs   # also runs the Python inspector
 python3 scripts/render_png.py out/option-1.cw3-plan2.json out/option-1.png
 ```
 
 The inspector's room proportion check (D4) must also allow 1:1.62 for every room; that inspector ships with the
-vault package. Only one template exists so far (a three-bedroom gallery ranch), and its mudroom has no yard door.
+vault package. Two templates exist so far (the two-story default and the gallery ranch); the two-story
+plans come out at about 2,300 to 2,450 sf, a little over the 2,150 sf median they aim for.

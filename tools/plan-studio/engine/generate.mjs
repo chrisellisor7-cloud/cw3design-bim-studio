@@ -1,10 +1,13 @@
 // The generator, in the order the spec sets: program, adjacency, circulation, rooms, doors and
 // windows, then the designReview gate, then scoring of the plans that passed. A plan that fails
 // review keeps its failures so the app can say why, but it is never scored, priced or drawn.
+// A two-story house runs doors, windows and furnishing one floor at a time, then joins the floors
+// at the stair for the walks.
 
 import { buildProgram } from './program.mjs';
 import { buildAdjacency } from './adjacency.mjs';
-import { layout, sampleParams } from './templates/gallery-ranch.mjs';
+import * as ranch from './templates/gallery-ranch.mjs';
+import * as twoStory from './templates/two-story.mjs';
 import { buildOpenings, laundrySpec } from './openings.mjs';
 import { placeFixtures } from './furnish.mjs';
 import { buildGraph } from './graph.mjs';
@@ -14,30 +17,80 @@ import { sightlines } from './sightlines.mjs';
 import { daylight } from './daylight.mjs';
 import { scorePlan } from './score.mjs';
 import { agreement } from './foundations.mjs';
-import { rng } from './geometry.mjs';
+import { alarms } from './stair.mjs';
+import { rng, area, overlaps } from './geometry.mjs';
 
-export const TEMPLATES = { 'gallery-ranch': { layout, sampleParams } };
+// two-story is the default (Chris, 2026-12-02: the most common house built in the Pacific
+// division); the one-story gallery ranch is the second option.
+export const MAIN_HEAD = 8; // window head height on a 9 ft main floor, ft
+
+export const TEMPLATES = {
+  'two-story': { layout: twoStory.layout, sampleParams: twoStory.sampleParams, stories: 2, label: 'Two-story' },
+  'gallery-ranch': { layout: ranch.layout, sampleParams: ranch.sampleParams, stories: 1, label: 'One-story ranch' },
+};
 
 /** Run every step for one set of template dimensions. */
 export function buildPlan(model, params) {
-  const program = model.program || buildProgram(model.brief);
-  if (!program.ok) return { ok: false, error: program.error };
-  const adjacency = model.adjacency || buildAdjacency();
   const tpl = TEMPLATES[model.template];
   if (!tpl) return { ok: false, error: `Unknown template ${model.template}.` };
+  const brief = { ...model.brief, stories: tpl.stories };
+  const program = model.program || buildProgram(brief);
+  if (!program.ok) return { ok: false, error: program.error };
+  const adjacency = model.adjacency || buildAdjacency(tpl.stories);
   const lay = tpl.layout(params);
   const specs = Object.fromEntries(program.rooms.map((s) => [s.name, s]));
-  const rooms = lay.rooms.map((r) => ({ ...(specs[r.name] || { type: 'room', zone: 'private', habitable: false }), name: r.name, rect: r.rect }));
-  const plan = buildOpenings(rooms, adjacency, { doorEnd: lay.params.doorEnd });
-  laundrySpec(rooms, plan);
-  const fixtures = placeFixtures(rooms, plan);
+  const rooms = lay.rooms.map((r) => ({ ...(specs[r.name] || { type: 'room', zone: 'private', habitable: false }), name: r.name, rect: r.rect, level: r.level ?? 0 }));
+  const levels = [...new Set(rooms.map((r) => r.level))].sort((a, b) => a - b);
+  const options = model.options || {};
+
+  // Doors, windows and objects, one floor at a time.
+  const floors = levels.map((L) => {
+    const rl = rooms.filter((r) => r.level === L);
+    const names = new Set(rl.map((r) => r.name));
+    const adjL = adjacency.filter((l) => names.has(l.a) && names.has(l.b));
+    const reserve = (lay.landings || []).filter((z) => z.level === L).map(({ also, ...z }) => z);
+    const plan = buildOpenings(rl, adjL, { doorEnd: lay.params.doorEnd, reserve });
+    laundrySpec(rl, plan);
+    // A two-story house has a 9 ft main floor (the stair is drawn for it), and 9 ft ceilings carry
+    // 8 ft window and slider heads in common US practice (CHOSEN). Sills stay where they were, so
+    // each window only grows taller. Upstairs keeps 8 ft ceilings and 6 ft 10 in heads.
+    if (tpl.stories === 2 && L === 0) for (const w of plan.windows) w.head = MAIN_HEAD;
+    if (L === 0 && lay.stair) {
+      const c = lay.stair.centerWall;
+      plan.walls.push({ id: 'stair', axis: c.axis, at: c.at, from: c.from, to: c.to, rooms: ['Stair', 'Stair'], exterior: false, garage: false, thickness: c.thickness, stair: true });
+    }
+    const fixtures = placeFixtures(rl, plan, { stories: tpl.stories, toiletNiche: options.toiletNiche });
+    for (const x of [...plan.walls, ...plan.doors, ...plan.windows, ...plan.opens, ...plan.zones]) x.level = L;
+    for (const f of fixtures.fixtures) f.level = L;
+    return { level: L, rooms: rl, plan, fixtures };
+  });
+  const plan = mergePlans(floors);
+  // A bedroom over the laundry: the laundry ceiling gets sound insulation too (FR 3 noise zoning).
+  for (const l of rooms.filter((r) => r.type === 'laundry')) {
+    const over = rooms.filter((r) => r.level === l.level + 1 && ['bed', 'primary'].includes(r.type) && overlaps(r.rect, l.rect));
+    if (over.length) plan.ceilings.push({ room: l.name, assembly: 'sound: insulated joist bay, resilient channel, 5/8 in gypsum', why: `${over.map((r) => r.name).join(', ')} above` });
+  }
+  if (lay.stair) {
+    const st = lay.stair;
+    const lower = rooms.find((r) => r.type === 'stair' && r.level === 0);
+    const upper = rooms.find((r) => r.type === 'stair' && r.level === 1);
+    const mid = (st.bottom.x[0] + st.bottom.x[1]) / 2;
+    const yIn = (r) => (r.rect.y0 + r.rect.y1) / 2;
+    const len = Math.max(1, st.walk - Math.abs(st.bottom.y - yIn(lower)) - Math.abs(st.top.y - yIn(upper)));
+    plan.stairs = [{ a: lower.name, b: upper.name, clearIn: st.clearIn, point: [mid, st.bottom.y], len, walk: st.walk }];
+    plan.stair = st;
+    plan.voids = [{ level: 1, room: upper.name, rect: st.rect, why: 'open to the stair below; the stair is counted once, on the main floor' }];
+  }
+  plan.alarms = alarms(rooms, { attachedGarage: rooms.some((r) => r.zone === 'garage') });
+  const fixtures = { fixtures: floors.flatMap((f) => f.fixtures.fixtures), problems: floors.flatMap((f) => f.fixtures.problems), doorMoves: floors.flatMap((f) => f.fixtures.doorMoves) };
   const graph = buildGraph(rooms, plan);
-  const review = designReview({ program, adjacency, rooms, plan, fixtures, graph });
-  const out = { ok: true, template: model.template, params: lay.params, footprint: lay.footprint, circulation: lay.circulation, program, adjacency, rooms, plan, fixtures, graph, review, score: null };
+  const review = designReview({ program, adjacency, rooms, plan, fixtures, graph, floors });
+  const out = { ok: true, template: model.template, stories: tpl.stories, params: lay.params, footprint: lay.footprint, circulation: lay.circulation, program, adjacency, rooms, plan, floors, fixtures, graph, review, score: null };
   if (!review.pass) return out;
+  const main = floors[0];
   const meal = mealTest(graph, fixtures.fixtures);
   const rush = morningRush(graph);
-  const sight = sightlines(rooms, plan, fixtures);
+  const sight = sightlines(main.rooms, main.plan, main.fixtures);
   const light = daylight(rooms, plan);
   out.walks = { meal, rush };
   out.sight = sight;
@@ -47,7 +100,26 @@ export function buildPlan(model, params) {
   return out;
 }
 
-const signature = (p) => JSON.stringify([p.frontOrder.join('/'), p.suiteOrder, p.mirror, p.front, p.back, p.hall, Math.round(p.kitchen), Math.round(p.dining)]);
+/** One plan from the floors: every list joined, each item tagged with its level, walls renumbered. */
+export function mergePlans(floors) {
+  const plan = { walls: [], doors: [], opens: [], windows: [], zones: [], runsByRoom: {}, problems: [], fans: [], repairs: [], ceilings: [], levels: floors.map((f) => f.plan) };
+  for (const f of floors) {
+    for (const k of ['walls', 'doors', 'opens', 'windows', 'zones', 'problems', 'fans', 'repairs']) plan[k].push(...(f.plan[k] || []));
+    Object.assign(plan.runsByRoom, f.plan.runsByRoom);
+  }
+  plan.walls.forEach((w, i) => { w.id = `W${i + 1}`; });
+  return plan;
+}
+
+/** Heated floor area: every room but the garage, less the open stairwell over the stair. */
+export function heatedArea(rooms, plan) {
+  const house = rooms.filter((r) => r.zone !== 'garage').reduce((s, r) => s + area(r.rect), 0);
+  return house - (plan.voids || []).reduce((s, v) => s + area(v.rect), 0);
+}
+
+const signature = (p) => JSON.stringify(p.upperOrder
+  ? [p.upperOrder.join('/'), p.suite, p.lower, p.mirror, p.depth, p.foyer, p.kitchen, p.dining, p.upperFront]
+  : [p.frontOrder.join('/'), p.suiteOrder, p.mirror, p.front, p.back, p.hall, Math.round(p.kitchen), Math.round(p.dining)]);
 
 /**
  * Search the template's dimensions and return the best passing plans.
@@ -55,6 +127,7 @@ const signature = (p) => JSON.stringify([p.frontOrder.join('/'), p.suiteOrder, p
  */
 export function generateOptions(model, { count = 3, tries = 600, seed = 1 } = {}) {
   const tpl = TEMPLATES[model.template];
+  if (!tpl) return { options: [], stats: { tried: 0, passed: 0, rejected: {} }, error: `Unknown template ${model.template}.` };
   const rand = rng(seed);
   const passing = [];
   const rejected = {};

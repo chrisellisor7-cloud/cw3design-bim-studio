@@ -76,7 +76,8 @@ export function buildOpenings(rooms, adjacency, options = {}) {
   const problems = [];
   const opens = [];
   const doors = [];
-  const takenZones = []; // { room, rect }
+  // Floor reserved before any door: the stair landings (IRC R311.7.6).
+  const takenZones = (options.reserve || []).map((z) => ({ ...z })); // { room, rect }
 
   // Openings first: they decide where walls are missing.
   for (const l of adjacency.filter((e) => e.kind === 'open')) {
@@ -162,7 +163,7 @@ export function buildOpenings(rooms, adjacency, options = {}) {
     }
     return null;
   };
-  if (!extDoor('Entry', 'front', 3, 'door', 'Entry')) problems.push({ code: 'front-door', detail: 'The entry has no front wall for a 36 in front door.' });
+  if (byName.Entry && !extDoor('Entry', 'front', 3, 'door', 'Entry')) problems.push({ code: 'front-door', detail: 'The entry has no front wall for a 36 in front door.' });
   // The guest entry (Chris, 2026-12-02): the front door carries a glass lite so the foyer is lit by
   // day. Glass in a door is safety glazing (IRC R308.4.1), so it is tempered.
   for (const d of doors) if (d.exterior && d.rooms[0] === 'Entry' && d.kind === 'door') { d.lite = 'tempered glass lite'; d.tempered = true; }
@@ -230,7 +231,7 @@ function placeWindows(rooms, runsByRoom, doors, repairs = []) {
     return null;
   };
   for (const room of rooms) {
-    if (room.zone === 'garage' || ['hall', 'storage', 'wic', 'pantry', 'entry'].includes(room.type)) continue;
+    if (room.zone === 'garage' || ['hall', 'storage', 'wic', 'pantry', 'entry', 'stair'].includes(room.type)) continue;
     const runs = (runsByRoom[room.name] || []).filter((q) => q.to - q.from >= 3);
     if (!runs.length) continue;
     const r = room.rect;

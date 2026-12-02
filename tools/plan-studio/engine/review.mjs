@@ -7,6 +7,7 @@ import { area, minDim, aspect, overlaps, width, depth, rect } from './geometry.m
 import { shortest, neighbors } from './graph.mjs';
 import { HEAD, RETURN, runDepth, SLIDER_OPEN } from './openings.mjs';
 import { checkObjects, egressStrip } from './furnish.mjs';
+import { stairChecks } from './stair.mjs';
 
 const FR = 'fundamentals report 2026-10-16';
 const DN = 'DESIGN-NOTES 2026-12-01';
@@ -32,11 +33,13 @@ const SKIP_D11 = new Set(['storage', 'wic', 'bath', 'pbath', 'pantry']);
 
 export function designReview(ctx) {
   const { program, adjacency, rooms, plan, fixtures, graph: g } = ctx;
+  const lv = (x) => x?.level ?? 0;
   const checks = [];
   const add = (id, rule, ok, detail, source) => checks.push({ id, rule, ok: !!ok, detail, source });
   const byName = Object.fromEntries(rooms.map((r) => [r.name, r]));
   const house = rooms.filter((r) => r.zone !== 'garage');
-  const heated = house.reduce((s, r) => s + area(r.rect), 0);
+  // The open stairwell upstairs is not counted again: the stair is counted once, on the main floor.
+  const heated = house.reduce((s, r) => s + area(r.rect), 0) - (plan.voids || []).reduce((s, v) => s + area(v.rect), 0);
 
   // Program: every room is there, inside its size range, and wide enough.
   for (const s of program.rooms) {
@@ -51,9 +54,12 @@ export function designReview(ctx) {
   for (const r of rooms.filter((q) => q.type === 'hall')) {
     add('hall-width', `${r.name} at least 36 in wide`, minDim(r.rect) >= LIMITS.hallMin - 1e-6, `${(minDim(r.rect) * 12).toFixed(0)} in`, `${SPEC}; IRC R311.6`);
   }
-  const circ = house.filter((r) => r.zone === 'circulation').reduce((s, r) => s + area(r.rect), 0);
+  // Halls and the foyer; a stair is the vertical circulation every two-story house carries, so it is
+  // reported but not counted against the 15 percent (CHOSEN reading of FR 2, which is about halls).
+  const circ = house.filter((r) => r.zone === 'circulation' && r.type !== 'stair').reduce((s, r) => s + area(r.rect), 0);
+  const stairs = house.filter((r) => r.type === 'stair' && lv(r) === 0).reduce((s, r) => s + area(r.rect), 0);
   add('circulation-share', 'Circulation is no more than 15 percent of the floor', circ / heated <= LIMITS.circulationShare + 1e-9,
-    `${((circ / heated) * 100).toFixed(1)} percent (${circ.toFixed(0)} of ${heated.toFixed(0)} sf)`, `${FR} 2`);
+    `${((circ / heated) * 100).toFixed(1)} percent (${circ.toFixed(0)} of ${heated.toFixed(0)} sf)${stairs ? `; the stair adds ${stairs.toFixed(0)} sf` : ''}`, `${FR} 2`);
 
   // Room shape and size.
   for (const r of rooms) {
@@ -128,7 +134,7 @@ export function designReview(ctx) {
   for (const d of plan.doors.filter((q) => q.kind === 'door')) {
     const closet = d.rooms.some((n) => byName[n]?.type === 'storage');
     if (!closet) add('door-width', `Door ${d.rooms.join(' to ')} is 36 in`, d.w >= LIMITS.doorMin - 1e-6, `${(d.w * 12).toFixed(0)} in`, `${FR} 8; ${DN}`);
-    const wall = plan.walls.find((w) => w.axis === d.seg.axis && Math.abs(w.at - d.seg.at) < 1e-6 && w.from <= d.c - d.w / 2 + 1e-6 && w.to >= d.c + d.w / 2 - 1e-6);
+    const wall = plan.walls.find((w) => lv(w) === lv(d) && w.axis === d.seg.axis && Math.abs(w.at - d.seg.at) < 1e-6 && w.from <= d.c - d.w / 2 + 1e-6 && w.to >= d.c + d.w / 2 - 1e-6);
     const ret = wall ? Math.min(d.c - d.w / 2 - wall.from, wall.to - (d.c + d.w / 2)) : -1;
     add('door-returns', `Door ${d.rooms.join(' to ')} has 4 in of wall each side`, wall && ret >= RETURN - 1e-6,
       wall ? `${(ret * 12).toFixed(1)} in` : 'not inside one wall', 'v3.2 plan_fixes door returns; ' + DN);
@@ -154,7 +160,9 @@ export function designReview(ctx) {
   // Every appliance, fixture, cabinet and piece of furniture: in its room, clear of halls, door
   // swings, windows and each other, with its use space reachable; kitchen, laundry and bath rules.
   const flags = [];
-  for (const c of checkObjects(rooms, plan, fixtures.fixtures)) {
+  const floorsOf = ctx.floors || [{ rooms, plan, fixtures }];
+  const objChecks = floorsOf.flatMap((f) => checkObjects(f.rooms, f.plan, f.fixtures.fixtures));
+  for (const c of objChecks) {
     if (c.flag) { if (!c.ok) flags.push({ id: c.id, rule: c.label, detail: c.detail, source: c.source }); continue; }
     add(c.id, c.label, c.ok, c.detail, c.source);
   }
@@ -165,12 +173,14 @@ export function designReview(ctx) {
     const glass = wins.reduce((s, w) => s + w.w * (w.head - w.sill), 0) + plan.doors.filter((d) => d.kind === 'slider' && d.rooms.includes(r.name)).reduce((s, d) => s + d.w * HEAD, 0);
     const need = LIMITS.daylight * area(r.rect);
     add('daylight', `${r.name} glazing is at least 8 percent of its floor`, glass >= need - 1e-6, `${glass.toFixed(1)} sf of glass, needs ${need.toFixed(1)}`, 'IRC R303.1; v3.2 plan_fixes daylight');
-    const glassWalls = [...wins.map((w) => w.run), ...plan.doors.filter((d) => d.kind === 'slider' && d.rooms.includes(r.name)).map((d) => d.seg)];
-    const lit = glassWalls.map((q) => runDepth(q, r.rect));
-    const walls = new Set(glassWalls.map((q) => `${q.axis}${q.at}`)).size;
-    const okDepth = lit.some((x) => x <= LIMITS.daylightDepth + 1e-6) || walls >= 2;
+    // Each glass wall lights twice its own head height into the room (a 9 ft main floor carries
+    // 8 ft window heads, so it reaches further than the 6 ft 10 in heads under an 8 ft ceiling).
+    const glassWalls = [...wins.map((w) => ({ q: w.run, head: w.head ?? HEAD })), ...plan.doors.filter((d) => d.kind === 'slider' && d.rooms.includes(r.name)).map((d) => ({ q: d.seg, head: HEAD }))];
+    const lit = glassWalls.map(({ q, head }) => ({ depth: runDepth(q, r.rect), limit: 2 * head }));
+    const walls = new Set(glassWalls.map(({ q }) => `${q.axis}${q.at}`)).size;
+    const okDepth = lit.some((x) => x.depth <= x.limit + 1e-6) || walls >= 2;
     add('daylight-depth', `${r.name} is lit within twice the window head height`, okDepth,
-      lit.length ? `deepest reach ${Math.min(...lit).toFixed(1)} ft from a window wall, windows on ${walls} wall(s)` : 'no window', FR);
+      lit.length ? `deepest reach ${Math.min(...lit.map((x) => x.depth)).toFixed(1)} ft from a window wall (limit ${Math.max(...lit.map((x) => x.limit)).toFixed(1)}), windows on ${walls} wall(s)` : 'no window', FR);
     // Ventilation: openable glass at least 4 percent of the floor (IRC R303.1). The exception for a
     // whole-house mechanical system is not relied on.
     const openable = wins.reduce((s, w) => s + w.w * (w.head - w.sill) * (w.open ?? 0.45), 0) + plan.doors.filter((d) => d.kind === 'slider' && d.rooms.includes(r.name)).reduce((s, d) => s + d.w * HEAD * SLIDER_OPEN, 0);
@@ -181,7 +191,7 @@ export function designReview(ctx) {
       add('egress', `${r.name} has an egress window`, eg, eg ? `${(eg.w * 12).toFixed(0)} in wide, sill ${(eg.sill * 12).toFixed(0)} in, ${((eg.w - 4 / 12) * (eg.head - eg.sill - 4 / 12)).toFixed(1)} sf net clear` : 'none', 'IRC R310.2 (2023 ORSC)');
       if (eg) {
         // It opens to the yard: an exterior wall not shared with the garage or covered by a porch roof.
-        const opensOut = eg.run.exterior !== false && !rooms.some((q) => q.zone === 'garage' && sharesLine(q.rect, eg));
+        const opensOut = eg.run.exterior !== false && !rooms.some((q) => q.zone === 'garage' && lv(q) === lv(r) && sharesLine(q.rect, eg));
         add('egress-yard', `${r.name} egress window opens directly to the yard`, opensOut, opensOut ? 'exterior wall' : 'opens toward the garage', 'IRC R310.1 (2023 ORSC)');
         const blockers = (fixtures.fixtures || []).filter((o) => o.rect && o.room === r.name && overlaps(o.rect, egressStrip(eg, r.rect)));
         add('egress-clear', `${r.name}: nothing stands in front of the egress window`, !blockers.length, blockers.length ? blockers.map((o) => o.kind).join(', ') : '36 in clear in front of it', 'Chris 2026-12-02; IRC R310 intent');
@@ -189,7 +199,7 @@ export function designReview(ctx) {
     }
   }
   for (const w of plan.windows) {
-    const near = plan.doors.some((d) => d.seg.axis === w.seg.axis && Math.abs(d.seg.at - w.seg.at) < 1e-6 && Math.max(d.c - d.w / 2 - (w.c + w.w / 2), w.c - w.w / 2 - (d.c + d.w / 2), 0) <= 2);
+    const near = plan.doors.some((d) => lv(d) === lv(w) && d.seg.axis === w.seg.axis && Math.abs(d.seg.at - w.seg.at) < 1e-6 && Math.max(d.c - d.w / 2 - (w.c + w.w / 2), w.c - w.w / 2 - (d.c + d.w / 2), 0) <= 2);
     const wet = (byName[w.room]?.type === 'bath' || byName[w.room]?.type === 'pbath') && w.sill < 5;
     if ((near || wet) && !w.tempered) add('tempered', `${w.room} window is safety glass`, false, near ? 'within 24 in of a door' : 'in a wet area', 'IRC R308.4; v3.2 plan_fixes');
   }
@@ -205,6 +215,21 @@ export function designReview(ctx) {
     add('bath-vent', `${r.name} is ventilated: 3 sf of glass with 1.5 sf openable, or an exhaust fan`, (glass >= 3 && op >= 1.5) || fan, `${glass.toFixed(1)} sf glass, ${op.toFixed(1)} sf opens${fan ? '; exhaust fan 50 cfm to outside' : ''}`, 'IRC R303.3, M1505.4.4 (2023 ORSC)');
   }
   for (const p of plan.problems.filter((q) => !q.link)) add(p.code, p.detail, false, p.detail, SPEC);
+
+  // Two-story: the stair (IRC R311.7, R312), window fall protection upstairs (R312.2), and smoke
+  // and carbon monoxide alarms (R314, R315).
+  if (plan.stair) {
+    for (const c of stairChecks(plan.stair, { rooms, zones: plan.zones, fixtures: fixtures.fixtures })) add(c.id, c.rule, c.ok, c.detail, c.source);
+  }
+  for (const w of plan.windows.filter((q) => lv(q) >= 1)) {
+    add('window-fall', `${w.room} window sill at least 24 in above the floor`, w.sill >= 2 - 1e-6, `${Math.round(w.sill * 12)} in sill, about ${Math.round(lv(w) * 10)} ft above the ground`, 'IRC R312.2.1 (2023 ORSC)');
+  }
+  if (rooms.some((r) => lv(r) >= 1)) {
+    const al = plan.alarms || [];
+    for (const b of beds) add('alarms', `${b.name} has a smoke alarm`, al.some((a) => a.kind === 'smoke' && a.room === b.name), 'interconnected, hardwired', 'IRC R314.3 (2023 ORSC)');
+    for (const L of [...new Set(house.map(lv))]) add('alarms', `A smoke alarm on level ${L + 1}`, al.some((a) => a.kind === 'smoke' && a.level === L), al.filter((a) => a.level === L).map((a) => `${a.kind} in ${a.room}`).join(', ') || 'none', 'IRC R314.3 (2023 ORSC)');
+    if (gar) add('alarms', 'A carbon monoxide alarm outside the sleeping rooms (attached garage)', al.some((a) => a.kind === 'co'), al.filter((a) => a.kind === 'co').map((a) => a.room).join(', ') || 'none', 'IRC R315.3 (2023 ORSC)');
+  }
 
   const failures = checks.filter((c) => !c.ok);
   return { pass: failures.length === 0, checks, failures, flags, heated };

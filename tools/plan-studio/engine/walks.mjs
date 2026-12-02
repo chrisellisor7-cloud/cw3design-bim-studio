@@ -19,7 +19,8 @@ export function mealTest(g, fixtures) {
   const grocery = shortest(g, 'Garage', 'Kitchen');
   r.grocery = grocery ? grocery.len : null;
   r.groceryPath = grocery ? grocery.path : [];
-  const guest = shortest(g, 'Entry', 'Hall Bath');
+  // Guests use the powder room off the foyer when the house has one, the hall bath otherwise.
+  const guest = shortest(g, 'Entry', g.nodes.Powder ? 'Powder' : 'Hall Bath');
   r.guest = guest ? guest.len : null;
   r.guestSharesCarry = guest && carry ? guest.path.filter((n) => carry.path.includes(n)) : [];
   r.narrowest = Math.min(...[gather, carry, grocery].filter(Boolean).map((p) => p.minClear));
@@ -33,9 +34,12 @@ export function mealTest(g, fixtures) {
 
 export function morningRush(g) {
   const leg = (a, b) => shortest(g, a, b);
-  const A = [leg('Primary Bedroom', 'Primary Bath'), leg('Primary Bath', 'Kitchen'), leg('Kitchen', 'Entry')];
-  const B = [leg('Bedroom 2', 'Hall Bath'), leg('Hall Bath', 'Kitchen'), leg('Kitchen', 'Entry')];
-  const C = [leg('Bedroom 3', 'Kitchen'), leg('Kitchen', 'Entry')];
+  // The family leaves the way it comes home, through the garage (Chris, 2026-12-02); a house
+  // without a garage leaves by the front door.
+  const out = g.nodes.Garage ? 'Garage' : 'Entry';
+  const A = [leg('Primary Bedroom', 'Primary Bath'), leg('Primary Bath', 'Kitchen'), leg('Kitchen', out)];
+  const B = [leg('Bedroom 2', 'Hall Bath'), leg('Hall Bath', 'Kitchen'), leg('Kitchen', out)];
+  const C = [leg('Bedroom 3', 'Kitchen'), leg('Kitchen', out)];
   const all = [...A, ...B, ...C];
   const flags = [];
   if (all.some((x) => !x)) return { ok: false, flags: ['A morning route is missing.'], a: null, b: null, c: null };

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate plan options from a blank house model and write, for each passing option, its
 // cw3-plan/2 JSON, its drawing, and its review. Usage:
-//   node engine/cli.mjs <out-dir> [--count 3] [--tries 600] [--seed 1]
+//   node engine/cli.mjs <out-dir> [--template two-story|gallery-ranch] [--count 3] [--tries 600] [--seed 1]
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,10 +11,12 @@ import { toCw3Plan2 } from './export.mjs';
 import { planSVG } from './svg.mjs';
 
 const args = process.argv.slice(2);
-const out = args.find((a) => !a.startsWith('--')) || 'out';
+const tIdx = args.indexOf('--template');
+const template = tIdx >= 0 ? args[tIdx + 1] : undefined;
+const out = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))) || 'out';
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? Number(args[i + 1]) : d; };
 mkdirSync(out, { recursive: true });
-const model = createHouseModel();
+const model = createHouseModel(template ? { template } : {});
 const res = generateOptions(model, { count: opt('count', 3), tries: opt('tries', 600), seed: opt('seed', 1) });
 const summary = { stats: res.stats, options: [] };
 res.options.forEach((p, i) => {

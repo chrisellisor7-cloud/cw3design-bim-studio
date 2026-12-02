@@ -85,7 +85,7 @@ export const PRACTICES = [
     test: ({ rooms, bg }) => {
       const c = bg.cells.find((q) => q.name === 'center').rect;
       const area = (r) => Math.max(0, Math.min(r.x1, c.x1) - Math.max(r.x0, c.x0)) * Math.max(0, Math.min(r.y1, c.y1) - Math.max(r.y0, c.y0));
-      const open = rooms.filter((r) => ['hall', 'entry', 'living', 'dining', 'kitchen'].includes(r.type)).reduce((s, r) => s + area(r.rect), 0);
+      const open = rooms.filter((r) => (r.level || 0) === 0 && ['hall', 'entry', 'living', 'dining', 'kitchen'].includes(r.type)).reduce((s, r) => s + area(r.rect), 0);
       return open / (width(c) * depth(c)) >= 0.5;
     },
   },
@@ -125,9 +125,14 @@ export const PRACTICES = [
   },
   {
     id: 'bedrooms-from-street', what: 'Bedrooms away from the street',
-    favor: { fs: 'bedrooms back, away from the street and front door', jp: 'sleeping rooms deepest in the house' },
+    favor: { fs: 'bedrooms back, away from the street and front door; upstairs counts when not over the garage', jp: 'sleeping rooms deepest in the house, or upstairs in a two-story house' },
     oppose: { us: 'secondary bedrooms on the street side are standard in US ranch plans' },
-    test: ({ rooms, bg }) => { const beds = rooms.filter((r) => r.type === 'bed' || r.type === 'primary'); return beds.length ? beds.every((r) => center(r.rect)[1] > bg.bounds.y0 + depth(bg.bounds) / 3) : null; },
+    test: ({ rooms, bg }) => {
+      const beds = rooms.filter((r) => r.type === 'bed' || r.type === 'primary');
+      const garages = rooms.filter((r) => r.zone === 'garage');
+      const away = (r) => ((r.level || 0) > 0 ? !garages.some((g) => overlaps(g.rect, r.rect)) : center(r.rect)[1] > bg.bounds.y0 + depth(bg.bounds) / 3);
+      return beds.length ? beds.every(away) : null;
+    },
   },
   {
     id: 'primary-back-corner', what: 'Primary suite in a back corner (wealth or relationships)',

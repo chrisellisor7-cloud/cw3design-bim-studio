@@ -7,7 +7,8 @@ export const CLOSET = 2.5; // closet doors
 
 const link = (a, b, kind, need, width, swingInto, reason) => ({ a, b, kind, need, width, swingInto, reason });
 
-export function buildAdjacency() {
+export function buildAdjacency(stories = 1) {
+  if (stories === 2) return twoStoryAdjacency();
   return [
     link('Garage', 'Mudroom', 'door', 'required', DOOR, 'Mudroom', 'The garage opens into a service room, never a bedroom, dining or living room (A12).'),
     link('Mudroom', 'Kitchen', 'door', 'required', DOOR, 'Mudroom', 'Grocery route garage to mudroom to kitchen under 35 ft (meal test).'),
@@ -40,3 +41,45 @@ export function buildAdjacency() {
 }
 
 export const linksBetween = (adj, a, b) => adj.filter((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+
+/**
+ * The two-story house. Two ways in (Chris, 2026-12-02): the family through the garage, mudroom and
+ * kitchen; guests through the front door to the foyer, then the hall to the great room. The stair
+ * opens off the hall; upstairs every room opens off the upper hall.
+ */
+function twoStoryAdjacency() {
+  return [
+    // Main floor
+    link('Garage', 'Mudroom', 'door', 'required', DOOR, 'Mudroom', 'Family entry: the garage opens into a service room, never a bedroom, dining or living room (A12).'),
+    link('Mudroom', 'Kitchen', 'door', 'required', DOOR, 'Mudroom', 'Family entry: garage to mudroom to kitchen (Chris 2026-12-02; meal test grocery route).'),
+    link('Mudroom', 'Laundry', 'door', 'required', DOOR, 'Laundry', 'Laundry off the mudroom on the main floor (Chris 2026-12-02).'),
+    link('Pantry', 'Kitchen', 'door', 'required', DOOR, 'Pantry', '36 in pantry door for arms full of groceries (meal test).'),
+    link('Kitchen', 'Dining', 'open', 'required', null, null, 'Kitchen and dining share an opening so the hot carry crosses no room (D6).'),
+    link('Dining', 'Living', 'open', 'required', null, null, 'One open great room for the public zone.'),
+    link('Entry', 'Hall', 'open', 'required', null, null, 'Guest entry: the hall starts at the foyer, circulation before rooms.'),
+    link('Hall', 'Living', 'open', 'required', 6.0, null, 'Guest entry: foyer to hall to the great room, passing no private door (Chris 2026-12-02).'),
+    link('Hall', 'Dining', 'open', 'required', 4.0, null, 'A second way from the hall into the great room, so the living room is never the only way to the kitchen (D11).'),
+    link('Stair', 'Hall', 'open', 'required', null, null, 'The stair opens off the hall, with 36 in of clear floor at its foot (IRC R311.7.6).'),
+    link('Hall', 'Office', 'door', 'required', DOOR, 'Office', 'Flex room with a door off the hall.'),
+    link('Entry', 'Powder', 'door', 'required', DOOR, 'Powder', 'Powder room for guests off the foyer.'),
+    // Upstairs
+    link('Stairwell', 'Upper Hall', 'open', 'required', null, null, 'The stair arrives on the upper hall, with 36 in of clear floor at its top (IRC R311.7.6).'),
+    link('Upper Hall', 'Bedroom 2', 'door', 'required', DOOR, 'Bedroom 2', 'Bedrooms open off the hall, never off another room (D11, A14).'),
+    link('Upper Hall', 'Bedroom 3', 'door', 'required', DOOR, 'Bedroom 3', 'Bedrooms open off the hall, never off another room (D11, A14).'),
+    link('Upper Hall', 'Hall Bath', 'door', 'required', DOOR, 'Hall Bath', 'The hall bath is reached without crossing a bedroom (A14).'),
+    link('Upper Hall', 'Primary Bedroom', 'door', 'required', DOOR, 'Primary Bedroom', 'The primary suite opens off the hall (D11).'),
+    link('Upper Hall', 'Mech Closet', 'door', 'required', CLOSET, 'Mech Closet', 'Air handler reached from the hall; the door swings into the closet.'),
+    link('Upper Hall', 'Loft', 'open', 'required', 6.0, null, 'The loft opens to the upper hall.'),
+    link('Primary Bedroom', 'Primary Bath', 'door', 'required', DOOR, 'Primary Bath', 'Ensuite (A14).'),
+    link('Primary Bath', 'Primary Closet', 'door', 'required', DOOR, 'Primary Closet', 'Walk-in closet through the bath, 36 in.'),
+    // keep-aparts
+    link('Garage', 'Living', 'none', 'avoid', null, null, 'A12.'),
+    link('Garage', 'Dining', 'none', 'avoid', null, null, 'A12.'),
+    link('Garage', 'Kitchen', 'none', 'avoid', null, null, 'A12: the family comes in through the mudroom.'),
+    link('Kitchen', 'Powder', 'none', 'avoid', null, null, 'No bath door into the kitchen.'),
+    link('Kitchen', 'Hall', 'none', 'avoid', null, null, 'The kitchen is not a hallway.'),
+    link('Loft', 'Bedroom 2', 'none', 'avoid', null, null, 'Bedrooms open off the hall, not the loft (D11).'),
+    link('Loft', 'Bedroom 3', 'none', 'avoid', null, null, 'Bedrooms open off the hall, not the loft (D11).'),
+    link('Loft', 'Primary Bedroom', 'none', 'avoid', null, null, 'Privacy, and D11.'),
+  ];
+}

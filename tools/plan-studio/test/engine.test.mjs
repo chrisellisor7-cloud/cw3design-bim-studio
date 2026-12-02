@@ -113,8 +113,41 @@ test('proportion score peaks at 1:1.3 and eases toward square and the cap', () =
 test('export writes cw3-plan/2 with rooms, walls and openings', () => {
   const j = toCw3Plan2(best, { label: 'test' });
   assert.equal(j.schema, 'cw3-plan/2');
-  const L = j.levels[0];
-  assert.ok(L.rooms.length >= 15 && L.walls.length > 0 && L.openings.length > 0);
+  assert.equal(j.levels.length, 2);
+  for (const L of j.levels) assert.ok(L.walls.length > 0 && L.openings.length > 0);
+  assert.ok(j.levels.reduce((s, L) => s + L.rooms.length, 0) >= 20);
+  assert.equal(j.stairs.length, 1);
+  assert.equal(j.program.stories, 2);
+});
+
+test('the default house is two stories; the one-story ranch is the second option', () => {
+  assert.equal(model.template, 'two-story');
+  assert.ok(run.options.length >= 3, 'three passing two-story options from 60 tries');
+  const ranch = generateOptions(createHouseModel({ template: 'gallery-ranch' }), { count: 1, tries: 60, seed: 1 });
+  assert.ok(ranch.options.length >= 1 && ranch.options[0].stories === 1);
+});
+
+test('stair and two-story code gates: R311.7, R312.2, R314 and R315', async () => {
+  const { STAIR_CODE, designStair, stairChecks } = await import('../engine/stair.mjs');
+  const ids = Object.fromEntries(best.review.checks.map((c) => [c.id, c]));
+  for (const id of ['stair-riser', 'stair-tread', 'stair-width', 'stair-headroom', 'stair-landing', 'stair-guard', 'stair-handrail', 'window-fall', 'alarms']) {
+    assert.ok(ids[id], `${id} is checked`);
+    assert.ok(best.review.checks.filter((c) => c.id === id).every((c) => c.ok), `${id} passes`);
+  }
+  const st = best.plan.stair;
+  assert.ok(st.riser <= STAIR_CODE.riserMax && st.tread * 12 >= STAIR_CODE.treadMin && st.clearIn >= STAIR_CODE.widthMin);
+  // A stair squeezed under a bedroom floor fails headroom, and a 32 in flight fails width.
+  const s2 = designStair({ x0: 0 });
+  const low = stairChecks(s2, { rooms: [{ name: 'Over', type: 'bed', level: 1, rect: s2.rect }], zones: [], fixtures: [] });
+  assert.ok(low.some((c) => c.id === 'stair-headroom' && !c.ok));
+  const narrow = { ...s2, clearIn: 32 };
+  assert.ok(stairChecks(narrow, { rooms: [], zones: [], fixtures: [] }).some((c) => c.id === 'stair-width' && !c.ok));
+  // Every upstairs window sill is at least 24 in, every bedroom has a smoke alarm, and the
+  // sleeping floor has CO with the attached garage.
+  for (const w of best.plan.windows.filter((q) => q.level === 1)) assert.ok(w.sill * 12 >= 24 - 1e-6);
+  const al = best.plan.alarms;
+  for (const r of best.rooms.filter((q) => q.type === 'bed' || q.type === 'primary')) assert.ok(al.some((a) => a.room === r.name && a.kind.includes('smoke')));
+  assert.ok(al.some((a) => a.kind === 'co' && a.level === 1));
 });
 
 const INSPECTOR = process.env.CW3_INSPECTOR;
@@ -131,7 +164,7 @@ test('foundations: agreement score, conflict list, two entries and the primary-b
   const { createHouseModel } = await import('../engine/model.mjs');
   const { rng } = await import('../engine/geometry.mjs');
   const rand = rng(3); let p = null;
-  for (let i = 0; i < 20 && !(p && p.review.pass); i++) p = buildPlan(createHouseModel(), TEMPLATES['gallery-ranch'].sampleParams(rand));
+  for (let i = 0; i < 20 && !(p && p.review.pass); i++) p = buildPlan(createHouseModel({ template: 'gallery-ranch' }), TEMPLATES['gallery-ranch'].sampleParams(rand));
   assert.ok(p.review.pass);
   const a = agreement(p);
   assert.ok(a.score > 0 && a.score <= 100);

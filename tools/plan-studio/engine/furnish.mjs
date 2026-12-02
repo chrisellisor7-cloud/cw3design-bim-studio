@@ -80,7 +80,11 @@ const ROOM_OBJECTS = {
   pantry: ['shelves'],
   mudroom: ['bench'],
   entry: ['coat'],
+  bonus: ['tv', 'sofa'],
 };
+
+/** What a room holds: its own list (a powder room: toilet and lavatory) or its type's. */
+export const objectsFor = (room) => room.objects || ROOM_OBJECTS[room.type];
 
 const inward = { front: [0, 1], back: [0, -1], left: [1, 0], right: [-1, 0] };
 const flip = { front: 'back', back: 'front', left: 'right', right: 'left' };
@@ -165,7 +169,10 @@ export function clashOf(o, room, plan, placed) {
   if (o.margin && !within(o.margin, room.rect)) return `the ${o.kind} is too close to a side wall`;
   for (const d of doorAreas(plan, room.name)) {
     if (overlaps(d.rect, o.rect)) return `the ${o.kind} is in a door's ${d.kind} area`;
-    for (const z of o.zones) if (overlaps(d.rect, z.rect)) return `the ${o.kind}'s ${z.kind} space is in a door's ${d.kind} area`;
+    // A door's approach is floor to stand on while pulling the door, and so is a fixture's clear
+    // floor: the two may share floor (FR 2, clear floors may overlap). A swing never shares, and an
+    // exclusive zone (an appliance door, the chairs at a table) never shares either.
+    for (const z of o.zones) if (overlaps(d.rect, z.rect) && (d.kind !== 'approach' || z.exclusive)) return `the ${o.kind}'s ${z.kind} space is in a door's ${d.kind} area`;
   }
   if (o.tall || o.noWindow) {
     const wins = plan.windows.filter((w) => w.room === room.name);
@@ -440,7 +447,7 @@ export function sofaFacing(room, tv) {
 
 const PICK_FROM = 12; // bath layouts compared for toilet privacy (CHOSEN)
 
-function furnishRoom(room, list, plan, runs, pick = null) {
+export function furnishRoom(room, list, plan, runs, pick = null) {
   // With pick, up to PICK_FROM complete layouts are found and the one pick rates highest is kept.
   const sols = [];
   // The TV goes only where a solid wall allows it; the sofa then faces it. Without a TV wall the sofa
@@ -578,6 +585,30 @@ export function landingOk(items, piece) {
   return false;
 }
 
+/** The landing rule on the counters as built: each continuous stretch on a wall is one piece. */
+export function kitchenLandingOk(ko) {
+  const runsKey = (o) => `${o.run.axis}|${o.run.at}|${o.run.side}`;
+  const groups = {};
+  for (const o of ko.filter((q) => q.run)) (groups[runsKey(o)] ||= []).push(o);
+  let landOk = true;
+  for (const list of Object.values(groups)) {
+    const sorted = [...list].sort((p, q) => p.s - q.s);
+    let piece = [];
+    const flush = () => {
+      if (!piece.length) return;
+      const pc = { from: piece[0].s, to: piece[piece.length - 1].s + piece[piece.length - 1].len };
+      if (!landingOk(piece.filter((o) => ['fridge', 'sink', 'range', 'dishwasher'].includes(o.kind)).map((o) => ({ kind: o.kind, s: o.s, len: o.len })), pc)) landOk = false;
+      piece = [];
+    };
+    for (const o of sorted) {
+      if (piece.length && o.s > piece[piece.length - 1].s + piece[piece.length - 1].len + 1e-6) flush();
+      piece.push(o);
+    }
+    flush();
+  }
+  return landOk;
+}
+
 function frontPoint(o) {
   const [ix, iy] = o.facing;
   const t = o.s + o.len / 2;
@@ -606,8 +637,23 @@ export function triangleOf(fr, sk, rg, islandRect) {
   return { legs, cut, points: { fridge: F, sink: S, range: R } };
 }
 
+/**
+ * Kitchen layout. When no layout leaves a 36 in path between the doorways (a short counter
+ * squeezed between two doors closes the way), the shortest counters are left out one at a time,
+ * since a stretch of open wall costs less than a kitchen nobody can walk through.
+ */
 function placeKitchen(room, runs, plan) {
-  const pieces = kitchenPieces(room, runs, plan);
+  const all = kitchenPieces(room, runs, plan);
+  const first = layoutKitchen(room, all, plan);
+  if (first.ok) return first;
+  for (const p of all.filter((q) => !q.island).sort((u, v) => (u.to - u.from) - (v.to - v.from))) {
+    const r = layoutKitchen(room, all.filter((q) => q !== p), plan);
+    if (r.ok) return r;
+  }
+  return first;
+}
+
+function layoutKitchen(room, pieces, plan) {
   const frontage = pieces.reduce((s, p) => s + (p.to - p.from), 0);
   if (!pieces.length) return { ok: false, why: 'no wall in the kitchen takes a counter' };
   const island = pieces.find((p) => p.island);
@@ -647,6 +693,8 @@ function placeKitchen(room, runs, plan) {
             const items = all.filter((o) => o.run.at === p.run.at && o.run.axis === p.run.axis && o.run.side === p.run.side && o.s >= p.from - 1e-6 && o.s + o.len <= p.to + 1e-6).map((o) => ({ kind: o.kind, s: o.s, len: o.len }));
             if (!landingOk(items, p)) { landOk = false; break; }
           }
+          // The same rule again on the counters as they will be built, corners cut.
+          if (landOk && !kitchenLandingOk(withCounters({ all }))) landOk = false;
           if (!landOk) { why = 'no layout leaves the NKBA landing counter beside the sink, range and fridge'; continue; }
           // Prefer the sink under a window, the fridge toward the open side, and a short triangle.
           const sinkWin = k.p.run.exterior;
@@ -661,6 +709,7 @@ function placeKitchen(room, runs, plan) {
     const objs = withCounters(cand);
     const bad = objs.map((o, i) => clashOf(o, room, plan, objs.filter((q, j) => j !== i && !sameRunTouching(q, o)))).find(Boolean);
     if (bad) { why = bad; continue; }
+    if (!kitchenLandingOk(objs)) { why = 'no layout leaves the NKBA landing counter beside the sink, range and fridge'; continue; }
     const path = pathProblems(room, plan, objs);
     if (path.length) { why = path[0]; continue; }
     if (plan.kitchenWindows && !windowsFit(plan.kitchenWindows, room, plan.fullPlan, objs)) { why = 'the kitchen windows have no wall clear of the fridge and range'; continue; }
@@ -686,6 +735,13 @@ function withCountersFor(room, pieces, best) {
       const band = strip(p.run, p.from, p.to, p.depth + OBJECTS.counter.zone.depth);
       if (!overlaps(band, z.rect)) continue;
       extra.push(p.run.axis === 'h' ? [z.rect.x0, z.rect.x1] : [z.rect.y0, z.rect.y1]);
+    }
+    // Nor where an appliance on the next wall stands in the corner (a fridge deeper than the
+    // counter, or a range whose front the counter's drawers would meet): that corner is left open.
+    const reachBand = strip(p.run, p.from, p.to, p.depth + OBJECTS.counter.zone.depth);
+    for (const o of best.all) {
+      if (o.run.at === p.run.at && o.run.axis === p.run.axis && o.run.side === p.run.side) continue;
+      if (overlaps(reachBand, o.rect)) extra.push(p.run.axis === 'h' ? [o.rect.x0, o.rect.x1] : [o.rect.y0, o.rect.y1]);
     }
     for (const [a, b] of subtractIntervals(p.from, p.to, [...cuts, ...sinkDw, ...extra])) {
       if (b - a < 0.25) continue;
@@ -768,7 +824,7 @@ export function dryerVent(dryer, plan, rooms, stories = 1) {
 /** Rate a bath's best layout for toilet privacy: higher is better, a direct view costs a full point. */
 function bathValue(room, plan, rooms) {
   const pick = (objs) => { const pr = bathPrivacy(room, objs, plan, rooms); return { value: pr.privacy - (pr.direct ? 1 : 0), pr }; };
-  const res = furnishRoom(room, ROOM_OBJECTS[room.type], plan, wallRuns(room, plan), pick);
+  const res = furnishRoom(room, objectsFor(room), plan, wallRuns(room, plan), pick);
   return res.ok ? res.picked.value : -Infinity;
 }
 
@@ -807,7 +863,7 @@ function placeBathDoors(rooms, plan) {
       for (const k of cands) {
         d.c = k.c;
         plan.zones = [...others, ...k.zs];
-        if (!ROOM_OBJECTS[other.type] || furnishRoom(other, ROOM_OBJECTS[other.type], plan, wallRuns(other, plan)).ok) { best = k; break; }
+        if (!objectsFor(other) || furnishRoom(other, objectsFor(other), plan, wallRuns(other, plan)).ok) { best = k; break; }
       }
       d.c = best.c;
       plan.zones = [...others, ...doorZones(d, byName)];
@@ -817,10 +873,53 @@ function placeBathDoors(rooms, plan) {
   return moves;
 }
 
+/**
+ * Door repair for furniture (CHOSEN, in the spirit of Chris's "make the design adjustments"): when
+ * a room's furniture cannot fit around a door's swing, slide that door along its wall, nearest
+ * spot first. A half bath may also swing its door out, the usual fix for a small powder room.
+ * A new spot must clear every other door's swing and approach and the stair landings, and the room
+ * on the other side must still furnish. Doors to the kitchen stay put. Returns the moves made.
+ */
+function repairDoors(rooms, plan) {
+  const byName = Object.fromEntries(rooms.map((r) => [r.name, r]));
+  const fits = (r) => !objectsFor(r) || r.type === 'kitchen' || furnishRoom(r, objectsFor(r), plan, wallRuns(r, plan)).ok;
+  const moves = [];
+  for (const room of rooms) {
+    if (!objectsFor(room) || room.type === 'kitchen' || fits(room)) continue;
+    for (const d of plan.doors.filter((x) => !x.exterior && x.rooms.includes(room.name))) {
+      const other = byName[d.rooms.find((n) => n !== room.name)];
+      if (!other || other.type === 'kitchen') continue;
+      const mine = doorZones(d, byName);
+      const isMine = (z) => mine.some((m) => m.room === z.room && m.kind === z.kind && m.rect.x0 === z.rect.x0 && m.rect.y0 === z.rect.y0 && m.rect.x1 === z.rect.x1 && m.rect.y1 === z.rect.y1);
+      const others = plan.zones.filter((z) => !isMine(z));
+      const c0 = d.c; const sw0 = d.swingInto;
+      const swings = [sw0, ...(room.half && sw0 === room.name ? [other.name] : [])];
+      const cs = centersAlong(d.seg, d.w, RETURN).sort((p, q) => Math.abs(p - c0) - Math.abs(q - c0));
+      let done = false;
+      for (const sw of swings) {
+        for (const c of cs) {
+          if (Math.abs(c - c0) < 1e-6 && sw === sw0) continue;
+          d.c = c; d.swingInto = sw;
+          const zs = doorZones(d, byName);
+          if (zs.some((z) => others.some((t) => t.room === z.room && overlaps(t.rect, z.rect)))) continue;
+          plan.zones = [...others, ...zs];
+          if (fits(room) && fits(other)) { done = true; break; }
+        }
+        if (done) break;
+      }
+      if (!done) { d.c = c0; d.swingInto = sw0; plan.zones = [...others, ...mine]; continue; }
+      d.hingeAt = d.c - d.seg.from < d.seg.to - d.c ? 'lo' : 'hi';
+      moves.push({ door: d.rooms.join(' to '), from: c0, to: d.c, ...(d.swingInto !== sw0 ? { swing: `now swings into ${d.swingInto}` } : {}), reason: `moved so the ${room.name} furniture fits clear of the door`, code: 'furniture fit (FR 2 clearances)' });
+      if (fits(room)) break;
+    }
+  }
+  return moves;
+}
+
 export function placeFixtures(rooms, plan, options = {}) {
   const fixtures = [];
   const problems = [];
-  const doorMoves = placeBathDoors(rooms, plan);
+  const doorMoves = [...repairDoors(rooms, plan), ...placeBathDoors(rooms, plan)];
   for (const room of rooms) {
     const runs = wallRuns(room, plan);
     if (room.type === 'kitchen') {
@@ -839,7 +938,7 @@ export function placeFixtures(rooms, plan, options = {}) {
       fixtures.push(...k.objects, k.stations);
       continue;
     }
-    const list = ROOM_OBJECTS[room.type];
+    const list = objectsFor(room);
     if (!list) continue;
     const isBath = room.type === 'bath' || room.type === 'pbath';
     const pick = isBath ? (objs) => { const pr = bathPrivacy(room, objs, plan, rooms); return { value: pr.privacy - (pr.direct ? 1 : 0), pr }; } : null;
@@ -1002,7 +1101,7 @@ export function checkObjects(rooms, plan, fixtures) {
   add('object-clash', 'Every object is clear of door swings, halls, windows and the other objects', clashes === 0, `${objs.length} objects checked`, 'Chris 2026-12-02; FR 2');
   // Rooms that must hold their objects.
   for (const r of rooms) {
-    const need = r.type === 'kitchen' ? ['fridge', 'range', 'sink', 'dishwasher'] : (ROOM_OBJECTS[r.type] || []).flatMap((k) => (k === 'laundry' ? [] : [k]));
+    const need = r.type === 'kitchen' ? ['fridge', 'range', 'sink', 'dishwasher'] : (objectsFor(r) || []).flatMap((k) => (k === 'laundry' ? [] : [k]));
     const have = new Set((byRoom[r.name] || []).map((o) => o.kind));
     const missing = need.filter((k) => !have.has(k));
     if (r.type === 'laundry' && !have.has('washer') && !have.has('stack')) missing.push('washer and dryer');
@@ -1051,26 +1150,7 @@ export function checkObjects(rooms, plan, fixtures) {
       `fridge to sink ${a.toFixed(1)}, sink to range ${b.toFixed(1)}, range to fridge ${c.toFixed(1)} ft`, 'FR 4 (NKBA)');
     flag('counter-frontage', 'At least 158 in of counter (NKBA recommendation)', st.frontage >= KITCHEN.frontage - 1e-6, `${(st.frontage * 12).toFixed(0)} in`, 'FR 4 (NKBA)');
     const ko = byRoom[k.name] || [];
-    const runsKey = (o) => `${o.run.axis}|${o.run.at}|${o.run.side}`;
-    const groups = {};
-    for (const o of ko) (groups[runsKey(o)] ||= []).push(o);
-    let landOk = true;
-    for (const list of Object.values(groups)) {
-      // Each continuous stretch of counter on a line is a piece.
-      const sorted = [...list].sort((p, q) => p.s - q.s);
-      let piece = [];
-      const flush = () => {
-        if (!piece.length) return;
-        const pc = { from: piece[0].s, to: piece[piece.length - 1].s + piece[piece.length - 1].len };
-        if (!landingOk(piece.filter((o) => ['fridge', 'sink', 'range', 'dishwasher'].includes(o.kind)).map((o) => ({ kind: o.kind, s: o.s, len: o.len })), pc)) landOk = false;
-        piece = [];
-      };
-      for (const o of sorted) {
-        if (piece.length && o.s > piece[piece.length - 1].s + piece[piece.length - 1].len + 1e-6) flush();
-        piece.push(o);
-      }
-      flush();
-    }
+    const landOk = kitchenLandingOk(ko);
     add('landing', 'Landing counter beside the sink, range and fridge', landOk, 'sink 36 and 18 in, range 12 and 15 in, fridge 15 in, 12 in more where two meet', 'FR 4 (NKBA)');
     // Work aisles: 42 in between facing counters and appliances (NKBA one-cook aisle, FR 4).
     let aisle = Infinity;

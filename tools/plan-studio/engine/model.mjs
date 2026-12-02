@@ -12,14 +12,16 @@ export function createHouseModel(overrides = {}) {
     brief: {
       beds: 3,
       fullBaths: 2,
-      heatedTarget: 1850,
+      heatedTarget: null, // each template's program sets its own (two-story 2,150 sf, ranch 1,850 sf)
       garageCars: 2,
-      stories: 1,
+      stories: 2,
       jurisdiction: '',
       county: '',
       ...(overrides.brief || {}),
     },
-    template: overrides.template || 'gallery-ranch',
+    // The default is the two-story house (Chris, 2026-12-02: start from the most common house
+    // built); the one-story gallery ranch is the second option.
+    template: overrides.template || 'two-story',
     program: null,
     adjacency: null,
     plan: null,
