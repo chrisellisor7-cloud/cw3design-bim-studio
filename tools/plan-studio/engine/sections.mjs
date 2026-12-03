@@ -526,3 +526,4 @@ export function sectionSheet(plan, opts = {}) {
     `</defs>`;
   return { number: 'A-301', name: 'Building section', svg: wrapSvg(W, H, out, defs), cut };
 }
+export { frame as sheetFrame, wrapSvg };

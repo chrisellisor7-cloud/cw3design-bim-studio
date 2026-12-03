@@ -5,7 +5,7 @@
 //
 //   draftingSheets(plan2, { title }) -> { sheets: [{ number, name, svg }], html }
 //
-// After the floor plans (A-101 up) come the roof plan (the next A-10x) and the building section
+// The set opens with the site plan A-001 from site.mjs. After the floor plans (A-101 up) come the roof plan (the next A-10x) and the building section
 // A-301 from sections.mjs, with the exterior elevations between them, A-201 front and back and A-202
 // left and right, from elevations.mjs. The floor plans carry the section's cut line.
 //
@@ -18,6 +18,7 @@
 
 import { elevationSheets, elevationScene } from './elevations.mjs';
 import { roofPlanSheet, sectionSheet, sectionCut } from './sections.mjs';
+import { sitePlanSheet } from './site.mjs';
 
 const S = 30;                     // pixels per foot on the sheet
 const INK = '#141414';
@@ -531,9 +532,11 @@ export function draftingSheets(plan, opts = {}) {
     }
   });
 
-  // Then the roof plan, the elevations and the building section, all from one model of the house.
+  // Then the roof plan, the elevations and the building section, all from one model of the house;
+  // the site plan, drawn from the same roofs, goes in front of the floor plans as A-001.
   if (levels.length) {
     const scene = elevationScene(plan);
+    sheets.unshift(sitePlanSheet(plan, { title, date, scene }));
     sheets.push(roofPlanSheet(plan, { title, date, scene, number: `A-${101 + levels.length}` }));
     sheets.push(...elevationSheets(plan, { title, date, scene }));
     sheets.push(sectionSheet(plan, { title, date, scene }));

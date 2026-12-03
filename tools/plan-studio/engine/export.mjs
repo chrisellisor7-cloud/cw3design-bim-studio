@@ -19,7 +19,7 @@ export function toCw3Plan2(p, { label = '' } = {}) {
     generator: 'Cw3 Plan Studio engine (generator-rework)',
     units: 'feet',
     notes: 'World X to the right, world Y toward the back of the house. Wall points are centerlines. Every plan here passed designReview before export.',
-    ...(p.site?.northDeg != null ? { site: { northDeg: p.site.northDeg, note: 'true north, degrees clockwise from plan up (the back of the house)' } } : {}),
+    ...(p.site && (p.site.northDeg != null || p.site.lot) ? { site: { ...(p.site.northDeg != null ? { northDeg: p.site.northDeg, note: 'true north, degrees clockwise from plan up (the back of the house)' } : {}), ...(p.site.lot ? { lot: p.site.lot } : {}) } } : {}),
     options: p.options || {},
     program: { heatedSqft: Math.round(p.review?.heated ?? house.reduce((s, r) => s + area(r.rect), 0)), stories: p.stories || 1, beds: p.program.beds, baths: p.program.baths ?? 2, layout: label || p.template, garageCars: 2, foundation: p.stories === 2 ? 'slab on grade (Pacific 2025: 86 percent)' : undefined },
     levels,

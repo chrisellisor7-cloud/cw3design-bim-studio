@@ -447,10 +447,10 @@ test('drafting sheets: one per level, every door and window tagged and scheduled
   const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
   const plan = toCw3Plan2(p, { label: 'test' });
   const { sheets, html } = draftingSheets(plan, { title: 'Two-story, test' });
-  assert.equal(sheets.length, plan.levels.length + 4);
-  assert.deepEqual(sheets.map((s) => s.number), [...plan.levels.map((_, i) => `A-${101 + i}`), `A-${101 + plan.levels.length}`, 'A-201', 'A-202', 'A-301']);
+  assert.equal(sheets.length, plan.levels.length + 5);
+  assert.deepEqual(sheets.map((s) => s.number), ['A-001', ...plan.levels.map((_, i) => `A-${101 + i}`), `A-${101 + plan.levels.length}`, 'A-201', 'A-202', 'A-301']);
   plan.levels.forEach((L, i) => {
-    const svg = sheets[i].svg;
+    const svg = sheets[i + 1].svg;
     assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
     assert.ok(!/NaN|undefined/.test(svg), 'no NaN or undefined in the drawing');
     for (const h of ['DOOR SCHEDULE', 'WINDOW SCHEDULE', 'LEGEND', 'NOTES', 'CW3DESIGN PLAN STUDIO', '>A-301<']) assert.ok(svg.includes(h), h);
@@ -462,7 +462,7 @@ test('drafting sheets: one per level, every door and window tagged and scheduled
     for (const r of L.rooms.filter((r) => r.type !== 'hall')) assert.ok(svg.includes(r.name.toUpperCase().replace(/&/g, '&amp;')), r.name);
   });
   const garage = plan.levels.some((L) => L.rooms.some((r) => r.type === 'garage'));
-  assert.equal(sheets[0].svg.includes('GARAGE SLAB 4 IN BELOW'), garage);
+  assert.equal(sheets[1].svg.includes('GARAGE SLAB 4 IN BELOW'), garage);
   if (garage) assert.ok(sheets.some((s) => s.svg.includes('S.C. SELF-CLOSE')), 'garage to house door scheduled as solid core');
   assert.equal((html.match(/class="sheet"/g) || []).length, sheets.length);
   assert.equal(draftFtin(10.5), `10'-6"`);
@@ -532,4 +532,33 @@ test('roof plan and building section: ridges, hips and valleys where the planes 
   const topRoof = elevationScene(plan).roofs.find((r) => r.cap === Infinity);
   const tl = roofLines(topRoof).segs;
   assert.ok(tl.some((s) => s.type === 'ridge') && tl.filter((s) => s.type === 'hip').length >= 4, 'the top roof has a ridge and at least four hips');
+});
+
+import { siteLayout, sitePlanSheet } from '../engine/site.mjs';
+
+test('site plan: the house inside the setbacks, the drive from the garage door to the curb, a walk to the sidewalk', () => {
+  const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
+  const plan = toCw3Plan2(p, { label: 'test' });
+  // No site: an assumed lot, said so, that fits the house inside the placeholder setbacks.
+  const a = siteLayout(plan);
+  assert.equal(a.assumed, true); assert.equal(a.fits, true);
+  assert.ok(Math.abs(a.setbacks.front - 20) < 1e-6, 'the house sits at the front setback');
+  assert.ok(a.setbacks.left >= 5 && a.setbacks.right >= 5 && a.setbacks.rear >= 20);
+  assert.equal(a.lot.width % 5, 0); assert.equal(a.lot.depth % 5, 0);
+  const gd = plan.levels[0].openings.find((o) => o.kind === 'garage');
+  const dr = a.drive[0]; const xs = dr.map((q) => q[0]), ys = dr.map((q) => q[1]);
+  assert.ok(Math.min(...xs) <= gd.center[0] - gd.width / 2 && Math.max(...xs) >= gd.center[0] + gd.width / 2, 'the drive is as wide as the garage door');
+  assert.ok(Math.abs(Math.min(...ys) - a.curbY) < 1e-6, 'the drive reaches the curb');
+  assert.ok(Math.max(...ys) - a.lot.y0 >= 20, 'a parked car fits between the garage door and the sidewalk');
+  assert.equal(a.walk.length, 1);
+  assert.ok(a.areas.coverage > 0.1 && a.areas.coverage < 0.6 && a.areas.impervious > a.areas.coverage);
+  const s = sitePlanSheet(plan, { title: 'test', date: '2026-12-03' });
+  assert.equal(s.number, 'A-001');
+  assert.ok(!/NaN|undefined|Infinity/.test(s.svg));
+  for (const n of ['SITE PLAN', 'SITE NOTES', 'LOT WIDTH', 'LOT DEPTH', 'ASSUMED', 'CONCRETE DRIVEWAY', 'R401.3', '811']) assert.ok(s.svg.includes(n), n);
+  // A lot from the site is used as given; one too narrow for the house is flagged, not stretched.
+  const given = siteLayout({ ...plan, site: { lot: { width: 80, depth: 120, front: 25, side: 6, rear: 25 } } });
+  assert.equal(given.assumed, false); assert.equal(given.lot.width, 80); assert.ok(Math.abs(given.setbacks.front - 25) < 1e-6);
+  const narrow = sitePlanSheet({ ...plan, site: { lot: { width: 30, depth: 100 } } }, { title: 'narrow' });
+  assert.equal(narrow.layout.fits, false); assert.ok(narrow.svg.includes('DOES NOT FIT'));
 });

@@ -3,6 +3,7 @@
 // cw3-plan/2 JSON, its drawing, its drafting sheets (option-N-drafting.html and one SVG a level) and its review. Usage:
 //   node engine/cli.mjs <out-dir> [--template two-story|gallery-ranch] [--count 3] [--tries 600] [--seed 1]
 //        [--genkan] [--engawa] [--tatami] [--fireplace] [--north <degrees clockwise from plan up>]
+//        [--lot <width>x<depth>] [--setbacks <front>,<side>,<rear>]   (feet; the street is at the front)
 //        [--bim] [--bimcraft <path to bimcraft-cli>]
 // --bim also writes each option's BIM Studio command script (option-N.bimcraft.txt). With --bimcraft, or the
 // BIMCRAFT_CLI environment variable, it builds each option in BIM Studio: option-N.bimc and .ifc, each floor
@@ -20,17 +21,20 @@ import { draftingSheets } from './drafting.mjs';
 const args = process.argv.slice(2);
 const tIdx = args.indexOf('--template');
 const template = tIdx >= 0 ? args[tIdx + 1] : undefined;
-const VALUED = new Set(['--template', '--count', '--tries', '--seed', '--north', '--bimcraft']);
+const VALUED = new Set(['--template', '--count', '--tries', '--seed', '--north', '--bimcraft', '--lot', '--setbacks']);
 const out = args.find((a, i) => !a.startsWith('--') && !(i > 0 && VALUED.has(args[i - 1]))) || 'out';
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? Number(args[i + 1]) : d; };
 mkdirSync(out, { recursive: true });
 const flag = (k) => args.includes(`--${k}`);
 const nIdx = args.indexOf('--north');
+const lIdx = args.indexOf('--lot'), sIdx = args.indexOf('--setbacks');
+const lot = lIdx >= 0 ? (() => { const [w, d] = args[lIdx + 1].split(/x/i).map(Number); const [f, s, r] = sIdx >= 0 ? args[sIdx + 1].split(',').map(Number) : []; return { width: w, depth: d, ...(f >= 0 ? { front: f } : {}), ...(s >= 0 ? { side: s } : {}), ...(r >= 0 ? { rear: r } : {}) }; })() : null;
+const site = nIdx >= 0 || lot ? { ...(nIdx >= 0 ? { northDeg: Number(args[nIdx + 1]) } : {}), ...(lot ? { lot } : {}) } : null;
 // Japanese layout options and site north: --genkan --engawa --tatami --north <degrees>
 const model = createHouseModel({
   ...(template ? { template } : {}),
   options: { genkan: flag('genkan'), engawa: flag('engawa'), tatami: flag('tatami'), fireplace: flag('fireplace') },
-  ...(nIdx >= 0 ? { site: { northDeg: Number(args[nIdx + 1]) } } : {}),
+  ...(site ? { site } : {}),
 });
 const bIdx = args.indexOf('--bimcraft');
 const bimcraft = bIdx >= 0 ? args[bIdx + 1] : process.env.BIMCRAFT_CLI;

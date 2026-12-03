@@ -23,6 +23,7 @@
   label { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
   label small { color: var(--muted); display: block; }
   .row { display: grid; grid-template-columns: 1fr 90px; align-items: center; gap: 8px; margin: 6px 0; }
+  .row.wide { grid-template-columns: 1fr 160px; } .pair { display: flex; gap: 4px; } .pair input { min-width: 0; }
   input[type=number], select { width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
   button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 6px 12px; cursor: pointer; }
   button.primary { width: 100%; margin-top: 16px; padding: 10px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
@@ -67,6 +68,8 @@
     <label><input type="checkbox" id="tatami"> <span>Tatami sizing<small>Bedrooms and office in 3 by 6 ft mats</small></span></label>
     <h2>Site</h2>
     <div class="row"><span>North, degrees clockwise from the back of the house (blank if unknown)</span><input type="number" id="north" min="0" max="359" placeholder="none"></div>
+    <div class="row wide"><span>Lot width and depth, ft (blank for an assumed lot)</span><span class="pair"><input type="number" id="lotW" min="20" placeholder="width"> <input type="number" id="lotD" min="40" placeholder="depth"></span></div>
+    <div class="row wide"><span>Setbacks, ft: front, side, rear (blank for 20, 5, 20)</span><span class="pair"><input type="number" id="sbF" min="0" placeholder="20"> <input type="number" id="sbS" min="0" placeholder="5"> <input type="number" id="sbR" min="0" placeholder="20"></span></div>
     <h2>Search</h2>
     <div class="row"><span>Plans to show</span><input type="number" id="count" min="1" max="6" value="3"></div>
     <div class="row"><span>Layouts to try</span><input type="number" id="tries" min="10" max="2000" value="80"></div>
@@ -79,7 +82,7 @@
       <p>Pick the house and options, then press <b>Generate plans</b>. The engine tries many layouts, throws out every one
       that fails a code or design check, and ranks the rest by walks through the house, sightlines and daylight.</p>
       <p>Each plan can be downloaded as a drawing (SVG), as cw3-plan/2 data for the inspector, and as a BIM Studio script
-      that builds the 3D model, and as drafting sheets drawn to standard conventions (floor plans, roof plan, front, back and side elevations, and a building section) that print to PDF.</p>
+      that builds the 3D model, and as drafting sheets drawn to standard conventions (site plan, floor plans, roof plan, front, back and side elevations, and a building section) that print to PDF.</p>
     </div>
   </section>
 </main>
@@ -135,7 +138,8 @@ self.onmessage = async (e) => {
       };
     }
     const r = request;
-    const model = mods.model.createHouseModel({ template: r.template, options: r.options, ...(r.north != null ? { site: { northDeg: r.north } } : {}) });
+    const site = r.north != null || r.lot ? { ...(r.north != null ? { northDeg: r.north } : {}), ...(r.lot ? { lot: r.lot } : {}) } : null;
+    const model = mods.model.createHouseModel({ template: r.template, options: r.options, ...(site ? { site } : {}) });
     const t0 = Date.now();
     const res = mods.gen.generateOptions(model, { count: r.count, tries: r.tries, seed: r.seed });
     const options = res.options.map((p, i) => {
@@ -193,10 +197,14 @@ function newWorker() {
 
 function go() {
   const north = $('north').value.trim();
+  const num = (id) => { const v = $(id).value.trim(); return v === '' || !(Number(v) >= 0) ? null : Number(v); };
+  const lotW = num('lotW'), lotD = num('lotD');
+  const lot = lotW > 0 && lotD > 0 ? { width: lotW, depth: lotD, ...(num('sbF') != null ? { front: num('sbF') } : {}), ...(num('sbS') != null ? { side: num('sbS') } : {}), ...(num('sbR') != null ? { rear: num('sbR') } : {}) } : null;
   request = {
     template: $('template').value,
     options: { fireplace: $('fireplace').checked, genkan: $('genkan').checked, engawa: $('engawa').checked, tatami: $('tatami').checked },
     north: north === '' ? null : ((Number(north) % 360) + 360) % 360,
+    lot,
     count: Math.max(1, Math.min(6, Number($('count').value) || 3)),
     tries: Math.max(10, Math.min(2000, Number($('tries').value) || 80)),
     seed: Math.max(1, Number($('seed').value) || 1),
