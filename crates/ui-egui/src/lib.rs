@@ -1378,6 +1378,9 @@ pub(crate) enum SlopeUnit {
     Grade,
 }
 
+/// How long an informational note stays before it fades on its own (an error stays until dismissed).
+const NOTE_SECONDS: f64 = 8.0;
+
 impl SlopeUnit {
     pub(crate) const ALL: [SlopeUnit; 3] = [SlopeUnit::Percent, SlopeUnit::Degrees, SlopeUnit::Grade];
 
@@ -7581,6 +7584,26 @@ impl BimApp {
     fn warning(&mut self, ctx: &Context) {
         if self.status.text.is_empty() {
             return;
+        }
+        // A note fades out by itself after a few seconds, so it can't sit over the controls under it for good; an error
+        // stays until it is dismissed. The note's text and when it first came up are remembered for that.
+        if !self.status.error {
+            let shown = egui::Id::new("note shown");
+            let now = ctx.input(|i| i.time);
+            let first: Option<(String, f64)> = ctx.data_mut(|d| d.get_temp(shown));
+            match first {
+                Some((text, since)) if text == self.status.text => {
+                    if now - since >= NOTE_SECONDS {
+                        self.status = Status::default();
+                        ctx.data_mut(|d| d.remove::<(String, f64)>(shown));
+                        return;
+                    }
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f64((NOTE_SECONDS - (now - since)).max(0.0)));
+                }
+                _ => {
+                    ctx.data_mut(|d| d.insert_temp(shown, (self.status.text.clone(), now)));
+                }
+            }
         }
         let (title, color) = if self.status.error { (t("Error"), pal().error) } else { (t("Note"), pal().accent_ink) };
         // The whole views' area in Split and Tile, not the one window drawn last; the view under the tabs otherwise.
