@@ -5,8 +5,9 @@
 //
 //   draftingSheets(plan2, { title }) -> { sheets: [{ number, name, svg }], html }
 //
-// After the floor plans (A-101 up) come the exterior elevations, A-201 front and back and A-202
-// left and right, from elevations.mjs.
+// After the floor plans (A-101 up) come the roof plan (the next A-10x) and the building section
+// A-301 from sections.mjs, with the exterior elevations between them, A-201 front and back and A-202
+// left and right, from elevations.mjs. The floor plans carry the section's cut line.
 //
 // html is one page with every sheet, set up so the browser's Print to PDF gives one sheet a page.
 // Conventions: cut walls heaviest, exterior poche solid and interior gray; doors open 90 degrees
@@ -15,7 +16,8 @@
 // strings a side with slash ticks; room tags, plan north, graphic scale, legend, door and window
 // schedules, notes and a title block. Sizes are in feet and inches.
 
-import { elevationSheets } from './elevations.mjs';
+import { elevationSheets, elevationScene } from './elevations.mjs';
+import { roofPlanSheet, sectionSheet, sectionCut } from './sections.mjs';
 
 const S = 30;                     // pixels per foot on the sheet
 const INK = '#141414';
@@ -57,6 +59,7 @@ export function draftingSheets(plan, opts = {}) {
   const hasGarage = levels.some((L) => L.rooms.some((r) => r.type === 'garage'));
   const date = (plan.generator && typeof plan.generator === 'object' && plan.generator.date) || new Date().toISOString().slice(0, 10);
   const north = plan.site?.northDeg;
+  const cut = levels.length ? sectionCut(plan) : null;
 
   const sheets = levels.map((L, li) => {
     const out = [];
@@ -154,6 +157,7 @@ export function draftingSheets(plan, opts = {}) {
       if (r.type === 'garage') text(x, y + 28, 'CONC. SLAB', F.small, { halo: 3 });
     }
     dimensions();
+    if (cut) sectionMark();
     sheetFurniture();
     const area = L.rooms.filter((r) => r.type !== 'garage').reduce((s, r) => s + (r.area || 0), 0);
     const number = `A-${101 + li}`;
@@ -163,6 +167,26 @@ export function draftingSheets(plan, opts = {}) {
     return { number, name: L.name || `Level ${li + 1}`, svg };
 
     // ===== drawing parts (hoisted) =====
+    // The building section's cut line, dash-dot across the plan, with a mark at each end: a circle
+    // split by a line, A over A-301, and an arrow the way the section looks.
+    function sectionMark() {
+      const { axis, c, facing } = cut;
+      const s0 = axis === 'x' ? gy0 : gx0, s1 = axis === 'x' ? gy1 : gx1;   // past the porches and the dimension strings
+      const at = (s) => (axis === 'x' ? [c, s] : [s, c]);
+      const out0 = MARG - 1.0;
+      lineF([at(s0 - out0 + 0.9), at(s1 + out0 - 0.9)], 1.8, { dash: `${n2(1.2 * S)} ${n2(0.25 * S)} ${n2(0.2 * S)} ${n2(0.25 * S)}` });
+      for (const s of [s0 - out0, s1 + out0]) {
+        const [x, y] = P(...at(s)); const r = 0.9 * S;
+        const look = axis === 'x' ? [facing, 0] : [0, facing];
+        const tip = P(at(s)[0] + look[0] * 1.6, at(s)[1] + look[1] * 1.6);
+        const L = Math.hypot(tip[0] - x, tip[1] - y); const side = [-(tip[1] - y) / L * r * 0.8, (tip[0] - x) / L * r * 0.8];
+        polygon([[tip[0], tip[1]], [x + side[0], y + side[1]], [x - side[0], y - side[1]]], 1, INK);
+        circle(x, y, r, 1.6);
+        line([[x - r, y], [x + r, y]], 1);
+        text(x, y - r * 0.45, 'A', F.tag);
+        text(x, y + r * 0.45, 'A-301', F.small);
+      }
+    }
     function tagSpot(r, cx, cy, xs, ys, name, size, rotated) {
       const nameW = Math.max(textW(name, ...F.room), textW(size, ...F.size)) / S + 0.4;
       let hw = nameW / 2, hh = 0.85;
@@ -507,7 +531,13 @@ export function draftingSheets(plan, opts = {}) {
     }
   });
 
-  sheets.push(...elevationSheets(plan, { title, date }));
+  // Then the roof plan, the elevations and the building section, all from one model of the house.
+  if (levels.length) {
+    const scene = elevationScene(plan);
+    sheets.push(roofPlanSheet(plan, { title, date, scene, number: `A-${101 + levels.length}` }));
+    sheets.push(...elevationSheets(plan, { title, date, scene }));
+    sheets.push(sectionSheet(plan, { title, date, scene }));
+  }
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} drafting sheets</title>
 <style>@page { size: landscape; margin: 0.25in; } body { margin: 0; background: #ddd; font-family: ${FONT}; }

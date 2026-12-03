@@ -447,13 +447,13 @@ test('drafting sheets: one per level, every door and window tagged and scheduled
   const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
   const plan = toCw3Plan2(p, { label: 'test' });
   const { sheets, html } = draftingSheets(plan, { title: 'Two-story, test' });
-  assert.equal(sheets.length, plan.levels.length + 2);
-  assert.deepEqual(sheets.map((s) => s.number), [...plan.levels.map((_, i) => `A-${101 + i}`), 'A-201', 'A-202']);
+  assert.equal(sheets.length, plan.levels.length + 4);
+  assert.deepEqual(sheets.map((s) => s.number), [...plan.levels.map((_, i) => `A-${101 + i}`), `A-${101 + plan.levels.length}`, 'A-201', 'A-202', 'A-301']);
   plan.levels.forEach((L, i) => {
     const svg = sheets[i].svg;
     assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
     assert.ok(!/NaN|undefined/.test(svg), 'no NaN or undefined in the drawing');
-    for (const h of ['DOOR SCHEDULE', 'WINDOW SCHEDULE', 'LEGEND', 'NOTES', 'CW3DESIGN PLAN STUDIO']) assert.ok(svg.includes(h), h);
+    for (const h of ['DOOR SCHEDULE', 'WINDOW SCHEDULE', 'LEGEND', 'NOTES', 'CW3DESIGN PLAN STUDIO', '>A-301<']) assert.ok(svg.includes(h), h);
     const doors = L.openings.filter((o) => o.kind !== 'window').length;
     const wins = L.openings.filter((o) => o.kind === 'window').length;
     // Each door's number shows twice (tag and schedule row); each window letter too.
@@ -491,4 +491,45 @@ test('exterior elevations: four views on A-201 and A-202, every outside opening 
     assert.ok(!/NaN|undefined|Infinity/.test(s.svg), `${s.number} has no bad numbers`);
     for (const n of [...names, 'RIDGE', 'FIN. GRADE', 'ELEVATION NOTES', 'CW3DESIGN PLAN STUDIO']) assert.ok(s.svg.includes(n), `${s.number} ${n}`);
   }
+});
+
+test('roof plan and building section: ridges, hips and valleys where the planes meet, a section through the stair', async () => {
+  const { roofLines, roofPlanSheet, sectionSheet, sectionCut } = await import('../engine/sections.mjs');
+  const { elevationScene, SLOPE } = await import('../engine/elevations.mjs');
+  // A plain 40 by 28 ft box: one hipped roof, eaves 1 ft 9 in out from the wall centers (half a 6 in
+  // wall and the 18 in overhang), so a ridge 43.5 - 31.5 = 12 ft long and four hips, no valley.
+  const box = [[0, 0], [40, 0], [40, 28], [0, 28]];
+  const walls = box.map((a, i) => ({ id: `W${i}`, start: a, end: box[(i + 1) % 4], thickness: 0.5, exterior: true }));
+  const one = { levels: [{ name: 'Main floor', elevation: 0, wallHeight: 9, walls, openings: [], porches: [], rooms: [{ name: 'Great room', type: 'living', area: 1120, boundary: box }] }], stairs: [] };
+  const sc = elevationScene(one);
+  assert.equal(sc.roofs.length, 1);
+  const { segs, arrows } = roofLines(sc.roofs[0]);
+  const ridges = segs.filter((s) => s.type === 'ridge'), hips = segs.filter((s) => s.type === 'hip');
+  assert.equal(ridges.length, 1); assert.equal(hips.length, 4); assert.equal(segs.filter((s) => s.type === 'valley').length, 0);
+  assert.ok(Math.abs(ridges[0].length - 12) < 0.3, `ridge ${ridges[0].length}`);
+  for (const h of hips) assert.ok(Math.abs(h.length - Math.hypot(15.75, 15.75)) < 0.4, `hip ${h.length}`);
+  assert.equal(arrows.length, 4, 'a 5:12 arrow down each of the four planes');
+  assert.ok(Math.abs(sc.zTop - (9 - 1.5 * SLOPE + 15.75 * SLOPE)) < 0.05, `ridge height ${sc.zTop}`);
+  const cut1 = sectionCut(one);
+  assert.equal(cut1.axis, 'x'); assert.ok(Math.abs(cut1.c - 20) < 1e-9);
+  const s1 = sectionSheet(one, { title: 'box', date: '2026-12-03' });
+  assert.ok(!/NaN|undefined|Infinity/.test(s1.svg));
+
+  // The generated two-story: the cut runs through the stair's first flight, and both sheets draw clean.
+  const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
+  const plan = toCw3Plan2(p, { label: 'test' });
+  const cut = sectionCut(plan);
+  const f = plan.stairs[0].flights[0].body;
+  const [lo, hi] = cut.axis === 'x' ? [f[0], f[2]] : [f[1], f[3]];
+  assert.ok(cut.c >= lo && cut.c <= hi, 'the section passes through the first flight');
+  const rp = roofPlanSheet(plan, { title: 'test', date: '2026-12-03' });
+  const sec = sectionSheet(plan, { title: 'test', date: '2026-12-03' });
+  assert.equal(rp.number, `A-${101 + plan.levels.length}`); assert.equal(sec.number, 'A-301');
+  for (const [s, names] of [[rp, ['ROOF PLAN', 'ROOF NOTES', '5:12', 'EAVE TO EAVE']], [sec, ['BUILDING SECTION A-A', 'SECTION NOTES', 'RIDGE', 'FIN. GRADE', 'VENTED ATTIC']]]) {
+    assert.ok(!/NaN|undefined|Infinity/.test(s.svg), `${s.number} has no bad numbers`);
+    for (const n of names) assert.ok(s.svg.includes(n), `${s.number} ${n}`);
+  }
+  const topRoof = elevationScene(plan).roofs.find((r) => r.cap === Infinity);
+  const tl = roofLines(topRoof).segs;
+  assert.ok(tl.some((s) => s.type === 'ridge') && tl.filter((s) => s.type === 'hip').length >= 4, 'the top roof has a ridge and at least four hips');
 });

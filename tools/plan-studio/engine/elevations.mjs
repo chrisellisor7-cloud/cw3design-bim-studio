@@ -11,18 +11,18 @@
 
 import { unionLoops, offsetLoop, EAVE_FT } from './bim.mjs';
 
-const SLOPE = 5 / 12;
+export const SLOPE = 5 / 12;
 const S = 24;                     // pixels per foot
 const INK = '#141414';
 const PAPER = '#ffffff';
 const FONT = 'DejaVu Sans, Verdana, Arial, sans-serif';
-const GRADE = -0.67;              // finished grade 8 in below the main floor
-const STEM_GARAGE = -4 / 12;      // garage slab, 4 in below the floor
+export const GRADE = -0.67;              // finished grade 8 in below the main floor
+export const STEM_GARAGE = -4 / 12;      // garage slab, 4 in below the floor
 const PANEL = 560;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n2 = (v) => Math.round(v * 100) / 100;
 
-function ftin(v) {
+export function ftin(v) {
   const h = Math.round(v * 24); const sign = h < 0 ? '-' : ''; const a = Math.abs(h);
   const ft = Math.floor(a / 24); const rem = a - ft * 24; const inch = Math.floor(rem / 2);
   return `${sign}${ft}'-${inch}${rem % 2 ? ' 1/2' : ''}"`;
@@ -201,11 +201,38 @@ function mergeFaces(faces) {
 
 // A hipped roof as a mesh of small cells; each cell's height is the slope times its distance to the
 // nearest eave, and it remembers which eave that is, so each roof plane can take its own shade.
-function roofFaces(r, faces) {
+// A roof's surface: h(p) is its height over a plan point, and key(p) names the roof plane the point is
+// on (the same key for every point of one plane, 'cap' where a lower roof is cut off flat), so the roof
+// plan can find its ridges, hips and valleys where the key changes.
+export function roofField(r) {
   const n = r.pts.length;
   const edges = r.pts.map((a, i) => ({ a, b: r.pts[(i + 1) % n], eave: r.eaves[i], i })).filter((e) => e.eave);
-  const outN = (e) => { const dx = e.b[0] - e.a[0], dy = e.b[1] - e.a[1], L = Math.hypot(dx, dy); return [dy / L, -dx / L]; };
   const h = (p) => { let best = Infinity; for (const e of edges) best = Math.min(best, eaveDist(p, e.a, e.b)); return Math.min(r.cap, r.base + SLOPE * best); };
+  // The active term of the nearest eave's distance is linear in p: value = gx*x + gy*y + k.
+  const key = (p) => {
+    let best = Infinity, term = null;
+    for (const e of edges) {
+      const { a, b } = e; let d, t;
+      if (Math.abs(a[1] - b[1]) < 1e-9) {
+        const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]); const sg = p[1] >= a[1] ? 1 : -1;
+        const c = [[Math.abs(p[1] - a[1]), [0, sg, -sg * a[1]]], [lo - p[0], [-1, 0, lo]], [p[0] - hi, [1, 0, -hi]]];
+        [d, t] = c.reduce((m, x) => (x[0] > m[0] ? x : m));
+      } else if (Math.abs(a[0] - b[0]) < 1e-9) {
+        const lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]); const sg = p[0] >= a[0] ? 1 : -1;
+        const c = [[Math.abs(p[0] - a[0]), [sg, 0, -sg * a[0]]], [lo - p[1], [0, -1, lo]], [p[1] - hi, [0, 1, -hi]]];
+        [d, t] = c.reduce((m, x) => (x[0] > m[0] ? x : m));
+      } else { d = segDist(p, a, b); t = ['seg', e.i]; }
+      if (d < best - 1e-9) { best = d; term = t; }
+    }
+    if (r.base + SLOPE * best >= r.cap) return 'cap';
+    return term[0] === 'seg' ? `seg${term[1]}` : `${term[0]},${term[1]},${term[2].toFixed(3)}`;
+  };
+  return { h, key, edges };
+}
+
+function roofFaces(r, faces) {
+  const { h, edges } = roofField(r);
+  const outN = (e) => { const dx = e.b[0] - e.a[0], dy = e.b[1] - e.a[1], L = Math.hypot(dx, dy); return [dy / L, -dx / L]; };
   const xs = breaks(r.pts.map((p) => p[0]), 1), ys = breaks(r.pts.map((p) => p[1]), 1);
   // Downhill direction at a point, scaled so a full-pitch plane reads 1; it sets the cell's shade.
   const fall = (p) => { const e = 0.01; return [-(h([p[0] + e, p[1]]) - h([p[0] - e, p[1]])) / (2 * e * SLOPE), -(h([p[0], p[1] + e]) - h([p[0], p[1] - e])) / (2 * e * SLOPE)]; };
@@ -336,7 +363,7 @@ function drawView(out, view, key, scene, ox, oy, u0) {
 }
 
 export function elevationSheets(plan, opts = {}) {
-  const scene = elevationScene(plan);
+  const scene = opts.scene || elevationScene(plan);
   const title = opts.title || 'Floor plan';
   const date = opts.date || new Date().toISOString().slice(0, 10);
   const views = Object.fromEntries(Object.keys(VIEWS).map((k) => [k, projectView(scene, k)]));
