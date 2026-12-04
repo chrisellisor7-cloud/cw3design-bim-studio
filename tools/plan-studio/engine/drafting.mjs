@@ -8,7 +8,8 @@
 // The set opens with the site plan A-001 from site.mjs. After the floor plans (A-101 up) come the roof plan (the next A-10x) and the building section
 // A-301 from sections.mjs, with the exterior elevations between them, A-201 front and back and A-202
 // left and right, from elevations.mjs. Last come the interior elevations of the kitchen and baths,
-// A-401 up, from interiors.mjs. The floor plans carry the section's cut line and an interior
+// A-401 up, from interiors.mjs, then the whole-house door and window schedules A-501 from
+// schedules.mjs. The floor plans carry the section's cut line and an interior
 // elevation mark in each kitchen and bath, its arrows pointing at the walls that have a view.
 //
 // html is one page with every sheet, set up so the browser's Print to PDF gives one sheet a page.
@@ -22,6 +23,7 @@ import { elevationSheets, elevationScene } from './elevations.mjs';
 import { roofPlanSheet, sectionSheet, sectionCut } from './sections.mjs';
 import { sitePlanSheet } from './site.mjs';
 import { interiorSheets, interiorMarks } from './interiors.mjs';
+import { scheduleSheet } from './schedules.mjs';
 
 const S = 30;                     // pixels per foot on the sheet
 const INK = '#141414';
@@ -521,7 +523,7 @@ export function draftingSheets(plan, opts = {}) {
       const x = px + 24; let y = m + 24; const rowh = 19; const right = SHEET_W - m - 20;
       const heading = (s) => { text(x, y, s, F.room, { anchor: 'la' }); y += 30; };
       const row = (cells, widths, bold) => { let cx = x; cells.forEach((c, i) => { text(cx, y, String(c), bold ? F.tag : F.small, { anchor: 'la' }); cx += widths[i]; }); y += rowh; };
-      heading('DOOR SCHEDULE');
+      heading('DOOR SCHEDULE (SEE A-501)');
       const dw = [44, 120, 110, 200];
       row(['NO.', 'SIZE (W x H)', 'TYPE', 'ROOM'], dw, true); line([[x, y - 4], [right, y - 4]], 1);
       for (const [num, o] of doorTags) {
@@ -577,6 +579,7 @@ export function draftingSheets(plan, opts = {}) {
     sheets.push(...elevationSheets(plan, { title, date, scene }));
     sheets.push(sectionSheet(plan, { title, date, scene }));
     sheets.push(...interiorSheets(plan, { title, date }));
+    const sch = scheduleSheet(plan, { title, date }); if (sch) sheets.push(sch);
   }
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} drafting sheets</title>

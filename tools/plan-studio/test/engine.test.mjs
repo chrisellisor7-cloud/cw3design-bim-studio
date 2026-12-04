@@ -449,8 +449,8 @@ test('drafting sheets: one per level, every door and window tagged and scheduled
   const { sheets, html } = draftingSheets(plan, { title: 'Two-story, test' });
   const nInt = interiorSheets(plan).length;
   assert.ok(nInt >= 1, 'interior elevations of the kitchen and baths');
-  assert.equal(sheets.length, plan.levels.length + 5 + nInt);
-  assert.deepEqual(sheets.map((s) => s.number), ['A-001', ...plan.levels.map((_, i) => `A-${101 + i}`), `A-${101 + plan.levels.length}`, 'A-201', 'A-202', 'A-301', ...Array.from({ length: nInt }, (_, i) => `A-${401 + i}`)]);
+  assert.equal(sheets.length, plan.levels.length + 6 + nInt);
+  assert.deepEqual(sheets.map((s) => s.number), ['A-001', ...plan.levels.map((_, i) => `A-${101 + i}`), `A-${101 + plan.levels.length}`, 'A-201', 'A-202', 'A-301', ...Array.from({ length: nInt }, (_, i) => `A-${401 + i}`), 'A-501']);
   plan.levels.forEach((L, i) => {
     const svg = sheets[i + 1].svg;
     assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
@@ -610,5 +610,40 @@ test('interior elevations: every kitchen and bath wall with fixtures gets a view
     assert.equal(tags.get(firstWin.id), 'A');
     const { sheets: set } = draftingSheets(plan, { title: 'test' });
     assert.ok(set[1].svg.includes('>A-401<') || set[2]?.svg.includes('>A-40'), 'the floor plan carries an interior elevation mark');
+  }
+});
+
+import { houseSchedule, scheduleSheet } from '../engine/schedules.mjs';
+
+test('door and window schedules: every opening once with the plan tags, egress for each sleeping room, garage door rated', () => {
+  for (const template of ['two-story', 'gallery-ranch']) {
+    const p = generateOptions(createHouseModel({ template }), { count: 1, tries: 60, seed: 1 }).options[0];
+    const plan = toCw3Plan2(p, { label: 'test' });
+    const s = houseSchedule(plan);
+    const nOpen = plan.levels.reduce((a, L) => a + L.openings.filter((o) => ['door', 'slider', 'pocket', 'garage', 'window'].includes(o.kind)).length, 0);
+    assert.equal(s.doors.length + s.windows.length, nOpen, 'every opening scheduled once');
+    plan.levels.forEach((L, li) => {
+      const tags = openingTags(L);
+      for (const o of L.openings) {
+        const row = [...s.doors, ...s.windows].find((r) => r.li === li && r.id === o.id);
+        if (row) assert.equal(row.tag, tags.get(o.id), 'tag matches the floor plan');
+      }
+      // Every sleeping room has an emergency escape window that meets R310.2.
+      for (const r of L.rooms.filter((q) => q.type === 'bed' || q.type === 'primary')) {
+        const eg = s.windows.filter((w) => w.li === li && w.room === r.name && w.egress);
+        assert.equal(eg.length, 1, `${r.name} egress window`);
+      }
+      for (const w of s.windows.filter((q) => q.li === li && q.egress)) assert.ok(w.sill <= 44 / 12 + 1e-6 && w.op === 'CASEMENT');
+    });
+    assert.ok(!s.flags.some((f) => /NO WINDOW MEETS/.test(f)));
+    const rated = s.doors.filter((d) => /R302\.5\.1/.test(d.notes.join(' ')));
+    assert.equal(rated.length, 1, 'one rated garage to house door');
+    assert.ok(/SELF-CLOSING/.test(rated[0].hw));
+    assert.ok(s.doors.filter((d) => /BATH/i.test(d.room)).every((d) => /PRIVACY/.test(d.hw)));
+    assert.ok(s.light.length >= 3 && s.light.every((l) => l.area > 0 && Number.isFinite(l.glass)));
+    const sheet = scheduleSheet(plan, { title: 'test', date: '2026-12-04' });
+    assert.equal(sheet.number, 'A-501');
+    assert.ok(!/NaN|undefined|Infinity/.test(sheet.svg));
+    for (const n of ['DOOR SCHEDULE', 'WINDOW SCHEDULE', 'R310.2', 'R302.5.1', 'R303.1', 'R312.2.1']) assert.ok(sheet.svg.includes(n), n);
   }
 });
