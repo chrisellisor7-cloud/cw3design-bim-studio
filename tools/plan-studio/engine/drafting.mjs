@@ -7,7 +7,9 @@
 //
 // The set opens with the site plan A-001 from site.mjs. After the floor plans (A-101 up) come the roof plan (the next A-10x) and the building section
 // A-301 from sections.mjs, with the exterior elevations between them, A-201 front and back and A-202
-// left and right, from elevations.mjs. The floor plans carry the section's cut line.
+// left and right, from elevations.mjs. Last come the interior elevations of the kitchen and baths,
+// A-401 up, from interiors.mjs. The floor plans carry the section's cut line and an interior
+// elevation mark in each kitchen and bath, its arrows pointing at the walls that have a view.
 //
 // html is one page with every sheet, set up so the browser's Print to PDF gives one sheet a page.
 // Conventions: cut walls heaviest, exterior poche solid and interior gray; doors open 90 degrees
@@ -19,6 +21,7 @@
 import { elevationSheets, elevationScene } from './elevations.mjs';
 import { roofPlanSheet, sectionSheet, sectionCut } from './sections.mjs';
 import { sitePlanSheet } from './site.mjs';
+import { interiorSheets, interiorMarks } from './interiors.mjs';
 
 const S = 30;                     // pixels per foot on the sheet
 const INK = '#141414';
@@ -61,6 +64,7 @@ export function draftingSheets(plan, opts = {}) {
   const date = (plan.generator && typeof plan.generator === 'object' && plan.generator.date) || new Date().toISOString().slice(0, 10);
   const north = plan.site?.northDeg;
   const cut = levels.length ? sectionCut(plan) : null;
+  const elevMarks = levels.length ? interiorMarks(plan) : {};
 
   const sheets = levels.map((L, li) => {
     const out = [];
@@ -144,6 +148,8 @@ export function draftingSheets(plan, opts = {}) {
     }
     for (const f of L.fans || []) { const r = L.rooms.find((q) => q.name === f.room); if (r) ceilingSymbol(r, 'EF', 2, true); }
 
+    const tagBoxes = [];
+    const nameW2 = (name, size) => (Math.max(textW(name, ...F.room), textW(size, ...F.size)) / S + 0.4) / 2;
     for (const r of L.rooms) {
       const xs = r.boundary.map((p) => p[0]), ys = r.boundary.map((p) => p[1]);
       const rw = Math.max(...xs) - Math.min(...xs), rh = Math.max(...ys) - Math.min(...ys);
@@ -151,6 +157,7 @@ export function draftingSheets(plan, opts = {}) {
       const rotated = textW(name, ...F.room) > (rw - 0.4) * S && rh > rw;
       const [cx, cy] = tagSpot(r, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, xs, ys, name, size, rotated);
       const [x, y] = P(cx, cy);
+      tagBoxes.push(rotated ? [cx - 0.8, cy - nameW2(name, size), cx + 0.8, cy + nameW2(name, size)] : [cx - nameW2(name, size), cy - 0.9, cx + nameW2(name, size), cy + 0.9]);
       if (r.type === 'hall') { if (rw * rh >= 20) text(x, y, 'HALL', F.size, { halo: 3 }); continue; }
       if (rotated) { text(x - 10, y, name, F.room, { rotate: -90, halo: 3 }); text(x + 10, y, size, F.size, { rotate: -90, halo: 3 }); continue; }
       text(x, y - 11, name, F.room, { halo: 3 });
@@ -159,6 +166,7 @@ export function draftingSheets(plan, opts = {}) {
     }
     dimensions();
     if (cut) sectionMark();
+    for (const m of elevMarks[li] || []) elevationMark(m);
     sheetFurniture();
     const area = L.rooms.filter((r) => r.type !== 'garage').reduce((s, r) => s + (r.area || 0), 0);
     const number = `A-${101 + li}`;
@@ -187,6 +195,34 @@ export function draftingSheets(plan, opts = {}) {
         text(x, y - r * 0.45, 'A', F.tag);
         text(x, y + r * 0.45, 'A-301', F.small);
       }
+    }
+    // Interior elevation mark: a circle with the sheet number and, for each wall with a view, a
+    // pointer at that wall carrying the view number. Placed clear of fixtures and the room tag.
+    function elevationMark(m) {
+      const r = L.rooms.find((q) => q.name === m.room); if (!r) return;
+      const xs = r.boundary.map((p) => p[0]), ys = r.boundary.map((p) => p[1]);
+      const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+      const R = 1.15;                                  // ft, circle, pointers and view numbers
+      const bodies = [...(L.objects || []).map((o) => o.body), ...tagBoxes, ...ceil];
+      const cx0 = (bx0 + bx1) / 2, cy0 = (by0 + by1) / 2; let best = null;
+      for (let i = -24; i <= 24; i++) for (let j = -24; j <= 24; j++) {
+        const x = cx0 + j * 0.25, y = cy0 + i * 0.25;
+        if (x - R < bx0 + 0.15 || x + R > bx1 - 0.15 || y - R < by0 + 0.15 || y + R > by1 - 0.15) continue;
+        const hit = bodies.reduce((n, q) => n + (x - R < q[2] && q[0] < x + R && y - R < q[3] && q[1] < y + R ? 1 : 0), 0);
+        const d = hit * 1000 + (x - cx0) ** 2 + (y - cy0) ** 2;
+        if (!best || d < best[0]) best = [d, x, y];
+      }
+      if (!best) return;
+      const [x, y] = P(best[1], best[2]); const rr = 0.42 * S;
+      const dirs = { back: [0, -1], front: [0, 1], left: [-1, 0], right: [1, 0] };   // sheet pixels, y down
+      for (const vw of m.views) {
+        const [dx, dy] = dirs[vw.side]; const px = -dy, py = dx;
+        const tip = [x + dx * rr * 1.6, y + dy * rr * 1.6];
+        polygon([[x + px * rr * 0.75, y + py * rr * 0.75], tip, [x - px * rr * 0.75, y - py * rr * 0.75]], 1.2, INK);
+        text(x + dx * rr * 2.25, y + dy * rr * 2.25, String(vw.num), [11, true], { halo: 2 });
+      }
+      circle(x, y, rr, 1.3);
+      text(x, y, m.sheet, [9, false]);
     }
     function tagSpot(r, cx, cy, xs, ys, name, size, rotated) {
       const nameW = Math.max(textW(name, ...F.room), textW(size, ...F.size)) / S + 0.4;
@@ -540,6 +576,7 @@ export function draftingSheets(plan, opts = {}) {
     sheets.push(roofPlanSheet(plan, { title, date, scene, number: `A-${101 + levels.length}` }));
     sheets.push(...elevationSheets(plan, { title, date, scene }));
     sheets.push(sectionSheet(plan, { title, date, scene }));
+    sheets.push(...interiorSheets(plan, { title, date }));
   }
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} drafting sheets</title>

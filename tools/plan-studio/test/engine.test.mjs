@@ -447,8 +447,10 @@ test('drafting sheets: one per level, every door and window tagged and scheduled
   const p = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
   const plan = toCw3Plan2(p, { label: 'test' });
   const { sheets, html } = draftingSheets(plan, { title: 'Two-story, test' });
-  assert.equal(sheets.length, plan.levels.length + 5);
-  assert.deepEqual(sheets.map((s) => s.number), ['A-001', ...plan.levels.map((_, i) => `A-${101 + i}`), `A-${101 + plan.levels.length}`, 'A-201', 'A-202', 'A-301']);
+  const nInt = interiorSheets(plan).length;
+  assert.ok(nInt >= 1, 'interior elevations of the kitchen and baths');
+  assert.equal(sheets.length, plan.levels.length + 5 + nInt);
+  assert.deepEqual(sheets.map((s) => s.number), ['A-001', ...plan.levels.map((_, i) => `A-${101 + i}`), `A-${101 + plan.levels.length}`, 'A-201', 'A-202', 'A-301', ...Array.from({ length: nInt }, (_, i) => `A-${401 + i}`)]);
   plan.levels.forEach((L, i) => {
     const svg = sheets[i + 1].svg;
     assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
@@ -561,4 +563,52 @@ test('site plan: the house inside the setbacks, the drive from the garage door t
   assert.equal(given.assumed, false); assert.equal(given.lot.width, 80); assert.ok(Math.abs(given.setbacks.front - 25) < 1e-6);
   const narrow = sitePlanSheet({ ...plan, site: { lot: { width: 30, depth: 100 } } }, { title: 'narrow' });
   assert.equal(narrow.layout.fits, false); assert.ok(narrow.svg.includes('DOES NOT FIT'));
+});
+
+import { interiorViews, interiorSheets, interiorMarks, openingTags, H as IH } from '../engine/interiors.mjs';
+
+test('interior elevations: every kitchen and bath wall with fixtures gets a view, marked on the plan, with code heights', () => {
+  for (const template of ['two-story', 'gallery-ranch']) {
+    const p = generateOptions(createHouseModel({ template }), { count: 1, tries: 60, seed: 1 }).options[0];
+    const plan = toCw3Plan2(p, { label: 'test' });
+    const views = interiorViews(plan);
+    // Every kitchen and bath fixture or appliance on a wall shows in exactly one view, face on.
+    plan.levels.forEach((L, li) => {
+      for (const o of L.objects.filter((o) => o.wall && ['fridge', 'range', 'sink', 'dishwasher', 'counter', 'toilet', 'tub', 'shower', 'vanity', 'vanity2'].includes(o.kind))) {
+        const r = L.rooms.find((q) => q.name === o.room);
+        if (!['kitchen', 'bath', 'pbath'].includes(r.type)) continue;
+        const n = views.filter((v) => v.li === li && v.room === o.room && v.items.some((it) => it.id === o.id)).length;
+        assert.equal(n, 1, `${o.room} ${o.kind} in one view`);
+      }
+    });
+    assert.ok(views.some((v) => v.kitchen), 'a kitchen view');
+    assert.ok(views.some((v) => v.type === 'bath' || v.type === 'pbath'), 'a bath view');
+    for (const v of views) for (const it of v.items) assert.ok(it.u0 >= -1e-6 && it.u1 <= v.len + 1e-6, 'items inside the wall');
+    // Counter receptacles: no point on a counter space over 2 ft from one (IRC E3901.4.1).
+    for (const v of views.filter((q) => q.kitchen)) {
+      const segs = []; let seg = null;
+      for (const it of [...v.items].sort((a, b) => a.u0 - b.u0)) {
+        if (it.kind === 'counter' || it.kind === 'dishwasher') { if (seg && Math.abs(it.u0 - seg[1]) < 0.05) seg[1] = it.u1; else { if (seg) segs.push(seg); seg = [it.u0, it.u1]; } }
+        else { if (seg) segs.push(seg); seg = null; }
+      }
+      if (seg) segs.push(seg);
+      for (const [a, b] of segs.filter(([a, b]) => b - a >= 1)) for (let u = a; u <= b + 1e-9; u += 0.25) assert.ok(v.outlets.some((o) => Math.abs(o.u - u) <= 2 + 1e-6), `outlet within 2 ft at ${u}`);
+    }
+    // A bath basin has a receptacle within 3 ft (IRC E3901.6).
+    for (const v of views.filter((q) => !q.kitchen)) for (const it of v.items.filter((q) => q.kind.startsWith('vanity'))) assert.ok(v.outlets.some((o) => o.u >= it.u0 - 3 && o.u <= it.u1 + 3));
+    assert.ok(IH.counter === 3 && IH.tubTile >= 6 && IH.showerTile >= 6, 'counter at 36 in; wet wall finish to 6 ft min (R307.2)');
+    // Sheets: numbered A-401 up, six views a sheet, each view titled; marks cover every view.
+    const sheets = interiorSheets(plan, { title: 'test', date: '2026-12-04' });
+    assert.equal(sheets.length, Math.ceil(views.length / 6));
+    sheets.forEach((s, i) => { assert.equal(s.number, `A-${401 + i}`); assert.ok(!/NaN|undefined|Infinity/.test(s.svg)); for (const n of ['INTERIOR ELEVATIONS', 'E3901.4', 'R307.2', 'R308.4.5', 'A.F.F.']) assert.ok(s.svg.includes(n), n); });
+    for (const v of views) assert.ok(sheets.find((s) => s.number === v.sheet).svg.includes(`${v.room.toUpperCase()}: `), v.room);
+    const marked = Object.values(interiorMarks(plan)).flat().flatMap((m) => m.views.map((x) => x.num)).sort((a, b) => a - b);
+    assert.deepEqual(marked, views.map((v) => v.num));
+    // Window letters and door numbers match the floor plan's.
+    const tags = openingTags(plan.levels[0]);
+    const firstWin = plan.levels[0].openings.find((o) => o.kind === 'window');
+    assert.equal(tags.get(firstWin.id), 'A');
+    const { sheets: set } = draftingSheets(plan, { title: 'test' });
+    assert.ok(set[1].svg.includes('>A-401<') || set[2]?.svg.includes('>A-40'), 'the floor plan carries an interior elevation mark');
+  }
 });
