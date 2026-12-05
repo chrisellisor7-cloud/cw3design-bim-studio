@@ -199,6 +199,11 @@ export const WINDOW = {
   bath: { w: 2.5, sill: 4.5, head: HEAD, op: 'awning', open: 0.85 },
 };
 export const SLIDER_OPEN = 0.45; // a patio slider opens one of its two panels
+// Glazing for IRC R303.1 is the glass, not the rough opening: frame and sash take about a fifth of
+// a residential window or patio door (CHOSEN; the schedule and design review use the same share).
+export const GLASS_SHARE = 0.8;
+export const glassOf = (w, h) => w * h * GLASS_SHARE;
+export const MAX_WINDOW = 8; // widest single window unit the generator draws, ft (CHOSEN)
 
 /** Floor depth a window wall daylights, measured into the room. */
 export const runDepth = (run, r) => (run.axis === 'h' ? depth(r) : width(r));
@@ -256,8 +261,8 @@ function placeWindows(rooms, runsByRoom, doors, repairs = [], hearth = null) {
     if (room.type === 'laundry' || room.type === 'mudroom') { tryPlace(room, runs[0], 'std'); continue; }
     if (!room.habitable) continue;
     const need = 0.08 * area(r);
-    const glazed = () => out.filter((w) => w.room === room.name).reduce((s, w) => s + w.w * (w.head - w.sill), 0)
-      + doors.filter((d) => d.kind === 'slider' && d.rooms.includes(room.name)).reduce((s, d) => s + d.w * HEAD, 0);
+    const glazed = () => out.filter((w) => w.room === room.name).reduce((s, w) => s + glassOf(w.w, w.head - w.sill), 0)
+      + doors.filter((d) => d.kind === 'slider' && d.rooms.includes(room.name)).reduce((s, d) => s + glassOf(d.w, HEAD), 0);
     const first = room.type === 'bed' || room.type === 'primary' ? 'egress' : room.type === 'kitchen' ? 'sink' : room.type === 'living' || room.type === 'dining' ? 'wide' : 'std';
     tryPlace(room, runs[0], first);
     // A room deeper than twice the head height gets a second window on another wall when it has one.
@@ -268,6 +273,33 @@ function placeWindows(rooms, runsByRoom, doors, repairs = [], hearth = null) {
       if (!tryPlace(room, run, first === 'egress' ? 'std' : first)) {
         if (!runs.some((q) => tryPlace(room, q, 'std'))) break;
       }
+    }
+    // Still short of 8 percent glass: widen the room's windows 6 in at a time, keeping 12 in of wall
+    // at each corner and clear of doors and other windows, up to MAX_WINDOW.
+    if (glazed() < need - 1e-6) {
+      const before = glazed();
+      let grew = true;
+      while (glazed() < need - 1e-6 && grew) {
+        grew = false;
+        const mine = out.filter((w) => w.room === room.name).sort((a, b) => a.w - b.w);
+        for (const w of mine) {
+          if (w.w + 0.5 > MAX_WINDOW + 1e-9) continue;
+          const others = [...doorSpans(w.run), ...(used.get(w.run) || []).filter(([a, b]) => !(Math.abs(a - (w.c - w.w / 2)) < 1e-6 && Math.abs(b - (w.c + w.w / 2)) < 1e-6))];
+          const nw = w.w + 0.5;
+          // keep the centre if it fits, else slide up to 3 in either way
+          const fit = [0, 0.25, -0.25].map((dc) => w.c + dc).find((c) => c - nw / 2 >= w.run.from + 1.0 - 1e-9 && c + nw / 2 <= w.run.to - 1.0 + 1e-9
+            && !others.some(([a, b]) => c - nw / 2 < b + 0.5 && a - 0.5 < c + nw / 2));
+          if (fit === undefined) continue;
+          const spans = used.get(w.run) || [];
+          const i = spans.findIndex(([a, b]) => Math.abs(a - (w.c - w.w / 2)) < 1e-6 && Math.abs(b - (w.c + w.w / 2)) < 1e-6);
+          w.c = fit; w.w = nw;
+          if (i >= 0) spans[i] = [w.c - w.w / 2, w.c + w.w / 2];
+          w.tempered = temperedNeeded(w, doors, room);
+          grew = true;
+          break;
+        }
+      }
+      if (glazed() > before + 1e-6) repairs.push({ what: `${room.name} windows widened to ${glazed().toFixed(1)} sf of glass`, why: `glass under 8 percent of the floor (${need.toFixed(1)} sf needed)`, code: 'IRC R303.1 (2023 ORSC)' });
     }
     // Code repair: when the sliders leave too little openable glass for IRC R303.1 (4 percent of
     // the floor), change them to casements, which open almost their whole sash.

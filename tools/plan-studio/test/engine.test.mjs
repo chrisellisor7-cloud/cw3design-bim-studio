@@ -641,6 +641,10 @@ test('door and window schedules: every opening once with the plan tags, egress f
     assert.ok(/SELF-CLOSING/.test(rated[0].hw));
     assert.ok(s.doors.filter((d) => /BATH/i.test(d.room)).every((d) => /PRIVACY/.test(d.hw)));
     assert.ok(s.light.length >= 3 && s.light.every((l) => l.area > 0 && Number.isFinite(l.glass)));
+    // The generator sizes windows so every habitable room has glass of 8 percent of its floor and
+    // openable area of 4 percent, counted the same way as the schedule (IRC R303.1, no exception).
+    for (const l of s.light) assert.ok(l.okL && l.okV, `${template} ${l.room}: ${l.glass.toFixed(1)} sf glass for ${Math.round(l.area)} sf`);
+    assert.ok(!s.flags.some((f) => /R303\.1/.test(f)), 'no light or ventilation flag');
     const sheet = scheduleSheet(plan, { title: 'test', date: '2026-12-04' });
     assert.equal(sheet.number, 'A-501');
     assert.ok(!/NaN|undefined|Infinity/.test(sheet.svg));

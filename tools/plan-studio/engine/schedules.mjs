@@ -16,6 +16,7 @@
 
 import { sheetFrame, wrapSvg } from './sections.mjs';
 import { openingTags, ftin } from './interiors.mjs';
+import { GLASS_SHARE as GLASS } from './openings.mjs'; // glass share of a window's rough opening (CHOSEN)
 
 const INK = '#141414';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -25,7 +26,6 @@ const SLEEP = new Set(['bed', 'primary']);
 const BATHS = new Set(['bath', 'pbath']);
 const HABITABLE = new Set(['bed', 'primary', 'living', 'dining', 'kitchen', 'office', 'bonus', 'family', 'den']);
 const FRAME = 4 / 12;          // window frame and sash, both sides together, for net clear (CHOSEN)
-const GLASS = 0.8;             // glass share of a window's rough opening (CHOSEN)
 
 /** Net clear opening of a window by its operation (ft, ft, sf). */
 function clearOpening(o, op) {

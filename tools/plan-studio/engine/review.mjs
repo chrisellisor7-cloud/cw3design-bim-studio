@@ -5,7 +5,7 @@
 
 import { area, minDim, aspect, overlaps, width, depth, rect } from './geometry.mjs';
 import { shortest, neighbors } from './graph.mjs';
-import { HEAD, RETURN, runDepth, SLIDER_OPEN } from './openings.mjs';
+import { HEAD, RETURN, runDepth, SLIDER_OPEN, glassOf } from './openings.mjs';
 import { checkObjects, egressStrip } from './furnish.mjs';
 import { stairChecks } from './stair.mjs';
 import { garageSeparation } from './garage.mjs';
@@ -192,7 +192,7 @@ export function designReview(ctx) {
   // Windows.
   for (const r of rooms.filter((q) => q.habitable)) {
     const wins = plan.windows.filter((w) => w.room === r.name);
-    const glass = wins.reduce((s, w) => s + w.w * (w.head - w.sill), 0) + plan.doors.filter((d) => d.kind === 'slider' && d.rooms.includes(r.name)).reduce((s, d) => s + d.w * HEAD, 0);
+    const glass = wins.reduce((s, w) => s + glassOf(w.w, w.head - w.sill), 0) + plan.doors.filter((d) => d.kind === 'slider' && d.rooms.includes(r.name)).reduce((s, d) => s + glassOf(d.w, HEAD), 0);
     const need = LIMITS.daylight * area(r.rect);
     add('daylight', `${r.name} glazing is at least 8 percent of its floor`, glass >= need - 1e-6, `${glass.toFixed(1)} sf of glass, needs ${need.toFixed(1)}`, 'IRC R303.1; v3.2 plan_fixes daylight');
     // Each glass wall lights twice its own head height into the room (a 9 ft main floor carries
