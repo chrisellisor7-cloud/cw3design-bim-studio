@@ -1,0 +1,147 @@
+# Plan 9333 (thehousedesigners.com), main floor, traced from the plan image at 1.04 in per pixel.
+new {"name": "Plan 9333 - Main Floor"}
+units {"length": "ft-in"}
+# Wall types: 2x6 exterior (7 1/4 in), 2x6 interior wet and bearing walls (6 1/2 in), 2x4 partitions (4 1/2 in).
+type {"category": "wall", "name": "Ext 2x6", "thickness": 184}
+type {"category": "wall", "name": "Int 2x6", "thickness": 165}
+type {"category": "wall", "name": "Int 2x4", "thickness": 114}
+# Exterior walls, drawn clockwise so they face out.
+wall {"points": [[4547, 22555], [4547, 20549], [12929, 20549], [12929, 18085], [19177, 18085], [19177, 19482], [23978, 19482], [23978, 6147], [19177, 6147], [19177, 10160], [10973, 10160], [10973, 7518], [8865, 7518], [8865, 2515], [8179, 2515], [8179, 102], [102, 102], [102, 22555]], "closed": true, "type": "Ext 2x6", "height": 3480}
+# Interior walls.
+wall {"points": [[102, 18288], [4547, 18288]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[102, 16662], [2870, 16662]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[2870, 18288], [2870, 15088]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[102, 15088], [4547, 15088]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[102, 10947], [4547, 10947]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[4547, 20549], [4547, 7518]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[1651, 10947], [1651, 7518]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[3023, 10947], [3023, 10033], [4547, 10033]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[102, 7518], [7417, 7518]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[7417, 7518], [7417, 6756], [8865, 6756]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[7417, 7518], [8865, 7518]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[5918, 20549], [5918, 11836]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[5918, 17221], [6883, 17221], [6883, 11836], [5918, 11836]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[5918, 14834], [6883, 14834]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[5918, 12852], [6883, 12852]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[5918, 10363], [6883, 10363], [6883, 7518]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[16891, 18085], [16891, 11506]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[16891, 15164], [19177, 15164]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[16891, 12141], [19177, 12141]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[19177, 18085], [19177, 11455]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[20472, 15189], [23978, 15189]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[20472, 15189], [20472, 10160]], "type": "Int 2x4", "height": 3480}
+wall {"points": [[20472, 12167], [23978, 12167]], "type": "Int 2x6", "height": 3480}
+wall {"points": [[19177, 10160], [23978, 10160]], "type": "Int 2x6", "height": 3480}
+# Door and window types, added to the project's door and window families and named by width and height in feet
+# and inches (3068 = 3'-0" x 6'-8"). The garage door is a plain type with sectional operation.
+family {"name": "Single Door", "types": {"2068": {"Width": 610, "Height": 2032}, "2468": {"Width": 711, "Height": 2032}, "2868": {"Width": 813, "Height": 2032}, "3068": {"Width": 914, "Height": 2032}, "3680 Entry": {"Width": 1067, "Height": 2438}, "4080 Ext": {"Width": 1219, "Height": 2438}}}
+family {"name": "Double Door", "types": {"3668 Bifold": {"Width": 1067, "Height": 2032}, "5068 Bifold": {"Width": 1524, "Height": 2032}, "6068 Pair": {"Width": 1829, "Height": 2032}}}
+family {"name": "Sliding Door", "types": {"6080 Slider": {"Width": 1829, "Height": 2438}, "6680 Slider": {"Width": 1981, "Height": 2438}, "10080 Slider": {"Width": 3048, "Height": 2438}}}
+type {"category": "door", "name": "18080 Overhead", "width": 5486, "height": 2438, "operation": "sectional"}
+family {"name": "Casement Window", "types": {"6040": {"Width": 1829, "Height": 1219, "Sill Height": 914}, "3050": {"Width": 914, "Height": 1524, "Sill Height": 762}, "6050": {"Width": 1829, "Height": 1524, "Sill Height": 762}, "2640": {"Width": 762, "Height": 1219, "Sill Height": 1219}, "10050": {"Width": 3048, "Height": 1524, "Sill Height": 762}}}
+family {"name": "Fixed Window", "types": {"3670 Glass": {"Width": 1067, "Height": 2134, "Sill Height": 305}, "7070 Glass": {"Width": 2134, "Height": 2134, "Sill Height": 305}, "4070 Glass": {"Width": 1219, "Height": 2134, "Sill Height": 305}, "5620 Shower": {"Width": 1676, "Height": 610, "Sill Height": 1524}}}
+family {"name": "Sliding Window", "types": {"9036 Sink": {"Width": 2743, "Height": 1067, "Sill Height": 1067}}}
+# Exterior doors.
+door {"at": [4547, 21438], "family": "Single Door", "type": "3068"}
+door {"at": [102, 9246], "family": "Double Door", "type": "6068 Pair"}
+door {"at": [102, 6172], "family": "Single Door", "type": "3068"}
+door {"at": [4089, 102], "type": "18080 Overhead", "flip_facing": true}
+door {"at": [10287, 7518], "family": "Single Door", "type": "3680 Entry", "flip_facing": true}
+door {"at": [17120, 10160], "family": "Single Door", "type": "4080 Ext"}
+door {"at": [8001, 20549], "family": "Sliding Door", "type": "6080 Slider"}
+door {"at": [9931, 20549], "family": "Sliding Door", "type": "6680 Slider"}
+door {"at": [11913, 20549], "family": "Sliding Door", "type": "6680 Slider"}
+door {"at": [21590, 19482], "family": "Sliding Door", "type": "10080 Slider"}
+# Interior doors.
+door {"at": [4547, 18974], "family": "Single Door", "type": "3068", "flip_facing": true}
+door {"at": [1397, 18288], "family": "Single Door", "type": "2868"}
+door {"at": [4547, 16688], "family": "Single Door", "type": "2868", "flip_facing": true}
+door {"at": [1397, 15088], "family": "Single Door", "type": "2868"}
+door {"at": [4547, 14351], "family": "Single Door", "type": "3068", "flip_facing": true}
+door {"at": [4547, 9169], "family": "Single Door", "type": "3068", "flip_facing": true}
+door {"at": [3785, 10033], "family": "Double Door", "type": "3668 Bifold"}
+door {"at": [5232, 7518], "family": "Single Door", "type": "3068"}
+door {"at": [5918, 15875], "family": "Double Door", "type": "5068 Bifold"}
+door {"at": [5918, 12319], "family": "Single Door", "type": "2068"}
+door {"at": [8128, 7518], "family": "Single Door", "type": "2868"}
+door {"at": [16891, 16866], "family": "Single Door", "type": "3068"}
+door {"at": [19177, 13411], "family": "Single Door", "type": "2868"}
+door {"at": [20472, 14427], "family": "Single Door", "type": "2868"}
+door {"at": [20472, 11532], "family": "Single Door", "type": "3068"}
+door {"at": [19837, 10160], "family": "Single Door", "type": "3068", "flip_facing": true}
+# Windows.
+window {"at": [102, 20371], "family": "Casement Window", "type": "6040"}
+window {"at": [3937, 22555], "family": "Casement Window", "type": "3050"}
+window {"at": [5182, 20549], "family": "Fixed Window", "type": "3670 Glass"}
+window {"at": [12929, 19329], "family": "Fixed Window", "type": "7070 Glass"}
+window {"at": [14630, 18085], "family": "Sliding Window", "type": "9036 Sink"}
+window {"at": [23978, 17323], "family": "Casement Window", "type": "6050"}
+window {"at": [23978, 13462], "family": "Casement Window", "type": "2640"}
+window {"at": [23978, 11176], "family": "Fixed Window", "type": "5620 Shower"}
+window {"at": [21209, 6147], "family": "Casement Window", "type": "10050"}
+window {"at": [102, 13005], "family": "Casement Window", "type": "6040"}
+window {"at": [10973, 8865], "family": "Fixed Window", "type": "7070 Glass"}
+window {"at": [12065, 10160], "family": "Fixed Window", "type": "4070 Glass"}
+window {"at": [13335, 10160], "family": "Fixed Window", "type": "4070 Glass"}
+window {"at": [14554, 10160], "family": "Fixed Window", "type": "4070 Glass"}
+window {"at": [15773, 10160], "family": "Fixed Window", "type": "4070 Glass"}
+# Slab on grade under the whole house and garage.
+floor {}
+# Room separation lines where the plan has no wall between spaces.
+room_separator {"points": [[19177, 15189], [20472, 15189]]}
+room_separator {"points": [[19177, 11455], [19177, 10160]]}
+room_separator {"points": [[5918, 11836], [5918, 10363]]}
+room_separator {"points": [[6883, 10160], [10973, 10160]]}
+# Rooms, named as the plan names them.
+room {"point": [2261, 20498], "name": "Bedroom 2"}
+room {"point": [1346, 17450], "name": "W.I.C."}
+room {"point": [1346, 15875], "name": "W.I.C."}
+room {"point": [3734, 16662], "name": "Bath"}
+room {"point": [2261, 12979], "name": "Bedroom 3"}
+room {"point": [5182, 14961], "name": "Hall"}
+room {"point": [813, 9144], "name": "Mech"}
+room {"point": [3073, 8611], "name": "Laundry"}
+room {"point": [3785, 10465], "name": "Closet"}
+room {"point": [3988, 3861], "name": "Double Garage"}
+room {"point": [8128, 7137], "name": "Coat"}
+room {"point": [6426, 16002], "name": "Linen"}
+room {"point": [6426, 12370], "name": "Storage"}
+room {"point": [9017, 8865], "name": "Foyer"}
+room {"point": [11379, 14961], "name": "Living / Dining / Kitchen"}
+room {"point": [17983, 16535], "name": "Pantry"}
+room {"point": [17983, 13640], "name": "W.I.C."}
+room {"point": [21565, 17323], "name": "Primary Bedroom"}
+room {"point": [19837, 12827], "name": "Hall"}
+room {"point": [22225, 13640], "name": "Ensuite"}
+room {"point": [22225, 11125], "name": "Bath"}
+room {"point": [21565, 8077], "name": "Den"}
+# Roofs go on a level of their own at the wall tops, so the next level up doesn't cut them off.
+level {"elevation": 3480, "name": "Roof Plate"}
+# Main roof: hip roofs at 6:12 (the plan gives no pitch) with 2 ft overhangs over the house walls only, one over
+# each block of the house (west wing, Bedroom 2, the living core and its north end, the primary wing, the foyer),
+# all at the same pitch and eave height, so where they overlap they meet in valleys. The garage's 2 ft front jog
+# is squared off.
+roof {"boundary": [[8865, 20549], [8865, 102], [102, 102], [102, 20549]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[4547, 22555], [4547, 18288], [102, 18288], [102, 22555]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[19177, 18085], [19177, 10160], [4547, 10160], [4547, 18085]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[12929, 20549], [12929, 17043], [4547, 17043], [4547, 20549]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[23978, 19482], [23978, 6147], [19177, 6147], [19177, 19482]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[10973, 11201], [10973, 7518], [7823, 7518], [7823, 11201]], "slope": 26.565, "overhang": 712, "level": "Roof Plate", "offset": 0}
+# Porch roofs: 2:12 sheds over the north patio and the south-east covered area, each sloping down and out
+# from just under the main eaves to its posts.
+roof {"boundary": [[4547, 20549], [12929, 20549], [12929, 18085], [19177, 18085], [19177, 19482], [23978, 19482], [23978, 21819], [4547, 21819]], "slope": 9.462, "overhang": 305, "gables": [0, 1, 2, 3, 4, 5, 7], "level": "Roof Plate", "offset": -926}
+roof {"boundary": [[10973, 5004], [23978, 5004], [23978, 6147], [19177, 6147], [19177, 10160], [10973, 10160]], "slope": 9.462, "overhang": 305, "gables": [1, 2, 3, 4, 5], "level": "Roof Plate", "offset": -1166}
+# Porch posts (6 in square), up to the porch eaves.
+type {"category": "column", "name": "Post 6x6", "width": 152, "depth": 152}
+column {"at": [5867, 21717], "type": "Post 6x6", "height": 2554}
+column {"at": [10947, 21717], "type": "Post 6x6", "height": 2554}
+column {"at": [19177, 21717], "type": "Post 6x6", "height": 2554}
+column {"at": [23952, 21717], "type": "Post 6x6", "height": 2554}
+column {"at": [10947, 5486], "type": "Post 6x6", "height": 2314}
+# Overall dimensions.
+dimension {"refs": [[0, 10998], [24054, 10998]], "at": [10719, -2438]}
+dimension {"refs": [[1346, 22631], [1346, 0]], "at": [-2438, 11582]}
+# Hide the level lines in the 3D view so the model reads clearly.
+graphics {"view": "{3D}", "hide": ["levels"]}
+# Plan at 1:50 on screen so the room names stay clear of the walls (1/4 in = 1 ft only matters for print).
+scale {"view": "Level 1", "scale": 50}

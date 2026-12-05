@@ -1,0 +1,126 @@
+# Courtyard plan (PFB Custom Homes Group, main floor, 59' x 68'), one story, traced at 0.69 in per image pixel.
+new {"name": "Courtyard Plan - Main Floor"}
+units {"length": "ft-in"}
+# Wall types: 2x6 exterior (7 1/4 in) and 2x4 partitions (4 1/2 in).
+type {"category": "wall", "name": "Ext 2x6", "thickness": 184}
+type {"category": "wall", "name": "Int 2x4", "thickness": 114}
+# Exterior walls, drawn clockwise so they face out.
+wall {"points": [[16688, 20701], [16688, 15723], [16408, 15723], [16408, 7264], [18009, 7264], [18009, 127], [10770, 127], [10770, 3759], [4826, 3759], [4826, 76], [76, 76], [76, 9728], [10770, 9728], [10770, 15418], [6782, 15418], [6782, 20701]], "closed": true, "type": "Ext 2x6", "height": 2743}
+# Interior walls.
+wall {"points": [[10770, 19533], [10770, 15418]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[10770, 19533], [12167, 19533]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[12167, 19533], [12167, 17551]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[10770, 16713], [12243, 16713]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[15418, 19533], [15418, 17551]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[15418, 19533], [16688, 19533]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[12167, 17551], [16688, 17551]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[12243, 17551], [12243, 7264]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[13005, 17551], [13005, 15519], [12243, 15519]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[12243, 14224], [16408, 14224]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[12243, 12573], [16408, 12573]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[12243, 11379], [13005, 11379], [13005, 9576], [12243, 9576]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[12243, 9144], [16408, 9144]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[13005, 9144], [13005, 8407], [12243, 8407]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[13005, 8966], [16408, 8966]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[10770, 7264], [16408, 7264]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[10770, 7264], [10770, 3759]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[76, 2057], [2438, 2057], [2438, 76]], "type": "Int 2x4", "height": 2743}
+wall {"points": [[2438, 991], [3581, 991], [3581, 76]], "type": "Int 2x4", "height": 2743}
+# Door and window types, named by width and height in feet and inches (3068 = 3'-0" x 6'-8").
+family {"name": "Single Door", "types": {"2468": {"Width": 711, "Height": 2032}, "2668": {"Width": 762, "Height": 2032}, "2868": {"Width": 813, "Height": 2032}, "3068": {"Width": 914, "Height": 2032}, "3680 Entry": {"Width": 1067, "Height": 2438}}}
+family {"name": "Sliding Door", "types": {"6080 Slider": {"Width": 1829, "Height": 2438}, "8080 Slider": {"Width": 2438, "Height": 2438}}}
+type {"category": "door", "name": "16070 Overhead", "width": 4877, "height": 2134, "operation": "sectional"}
+family {"name": "Casement Window", "types": {"3040": {"Width": 914, "Height": 1219, "Sill Height": 914}, "3050": {"Width": 914, "Height": 1524, "Sill Height": 610}, "4050": {"Width": 1219, "Height": 1524, "Sill Height": 610}, "6040 Sink": {"Width": 1829, "Height": 1219, "Sill Height": 1067}}}
+# Exterior doors: the front door off the porch, sliders to the courtyard and the side patios, the garage door.
+door {"at": [4826, 2845], "family": "Single Door", "type": "3680 Entry"}
+door {"at": [76, 6756], "family": "Sliding Door", "type": "8080 Slider"}
+door {"at": [2515, 9728], "family": "Sliding Door", "type": "8080 Slider"}
+door {"at": [5842, 9728], "family": "Sliding Door", "type": "8080 Slider"}
+door {"at": [9195, 9728], "family": "Sliding Door", "type": "6080 Slider"}
+door {"at": [6782, 18263], "family": "Sliding Door", "type": "6080 Slider"}
+door {"at": [18009, 3708], "type": "16070 Overhead", "flip_facing": true}
+# Interior doors.
+door {"at": [10770, 15977], "family": "Single Door", "type": "3068"}
+door {"at": [11557, 19533], "family": "Single Door", "type": "2468"}
+door {"at": [16027, 19533], "family": "Single Door", "type": "2468"}
+door {"at": [12243, 14834], "family": "Single Door", "type": "2868"}
+door {"at": [12243, 13183], "family": "Single Door", "type": "2868"}
+door {"at": [12243, 11963], "family": "Single Door", "type": "2868"}
+door {"at": [12243, 8001], "family": "Single Door", "type": "2868"}
+door {"at": [12243, 8890], "family": "Single Door", "type": "2468"}
+door {"at": [14884, 7264], "family": "Single Door", "type": "3068"}
+door {"at": [2007, 2057], "family": "Single Door", "type": "2468"}
+door {"at": [2997, 991], "family": "Single Door", "type": "2468"}
+# Windows, where the plan draws glass.
+window {"at": [11455, 20701], "family": "Casement Window", "type": "3040"}
+window {"at": [14529, 20701], "family": "Casement Window", "type": "3040"}
+window {"at": [6782, 19761], "family": "Casement Window", "type": "3050"}
+window {"at": [6782, 16764], "family": "Casement Window", "type": "3050"}
+window {"at": [7442, 15418], "family": "Casement Window", "type": "3050"}
+window {"at": [10770, 14046], "family": "Casement Window", "type": "4050"}
+window {"at": [10770, 12294], "family": "Casement Window", "type": "4050"}
+window {"at": [16688, 16688], "family": "Casement Window", "type": "3050"}
+window {"at": [16408, 10643], "family": "Casement Window", "type": "3050"}
+window {"at": [7772, 3759], "family": "Casement Window", "type": "6040 Sink"}
+window {"at": [76, 1168], "family": "Casement Window", "type": "3040"}
+window {"at": [4267, 76], "family": "Casement Window", "type": "3040"}
+# Slab under the house and garage.
+floor {}
+# Room separation lines where the plan has no wall between spaces.
+room_separator {"points": [[10770, 9728], [10770, 7315]]}
+room_separator {"points": [[6020, 9728], [6020, 3759]]}
+room_separator {"points": [[6020, 7315], [10770, 7315]]}
+room_separator {"points": [[76, 3759], [4826, 3759]]}
+room_separator {"points": [[10770, 20701], [10770, 19533]]}
+# Rooms, named as the plan names them.
+room {"point": [8661, 18186], "name": "Primary Bedroom"}
+room {"point": [11455, 18085], "name": "WIC"}
+room {"point": [14275, 20091], "name": "Primary Bathroom"}
+room {"point": [16027, 18339], "name": "Toilet"}
+room {"point": [14453, 15723], "name": "Bedroom 1"}
+room {"point": [12624, 16434], "name": "Closet"}
+room {"point": [14275, 13259], "name": "Bath"}
+room {"point": [14453, 10643], "name": "Bedroom 2"}
+room {"point": [12624, 10465], "name": "Closet"}
+room {"point": [12624, 8712], "name": "Pantry"}
+room {"point": [14275, 8001], "name": "Mudroom"}
+room {"point": [11506, 12217], "name": "Hall"}
+room {"point": [3048, 6960], "name": "Living Room"}
+room {"point": [8306, 8534], "name": "Dining"}
+room {"point": [8306, 5207], "name": "Kitchen"}
+room {"point": [3581, 2921], "name": "Foyer"}
+room {"point": [1118, 991], "name": "PDR"}
+room {"point": [2997, 483], "name": "Closet"}
+room {"point": [14351, 3708], "name": "Garage"}
+# Courtyard and patios: slabs at grade.
+type {"category": "floor", "name": "Patio Slab 4in", "thickness": 102}
+floor {"boundary": [[6782, 20625], [6782, 15418], [10770, 15418], [10770, 9728], [76, 9728], [76, 20625]], "type": "Patio Slab 4in", "offset": -102}
+floor {"boundary": [[76, 8560], [76, 4902], [-2845, 4902], [-2845, 8560]], "type": "Patio Slab 4in", "offset": -102}
+floor {"boundary": [[10770, 3759], [10770, 1448], [4826, 1448], [4826, 3759]], "type": "Patio Slab 4in", "offset": -102}
+# Roofs go on a level of their own at the wall tops.
+level {"elevation": 2743, "name": "Roof Plate"}
+# Main roof: 6:12 hips with 2 ft overhangs (the plan gives no roof), one per block (the bedroom wing, the primary
+# bedroom, the great room, the foyer and the garage), meeting in valleys where they overlap.
+roof {"boundary": [[16408, 20701], [16408, 6934], [10770, 6934], [10770, 20701]], "slope": 26.565, "overhang": 610, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[12167, 20701], [12167, 15418], [6782, 15418], [6782, 20701]], "slope": 26.565, "overhang": 610, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[11455, 9728], [11455, 3759], [76, 3759], [76, 9728]], "slope": 26.565, "overhang": 610, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[4826, 4293], [4826, 76], [76, 76], [76, 4293]], "slope": 26.565, "overhang": 610, "level": "Roof Plate", "offset": 0}
+roof {"boundary": [[18009, 7620], [18009, 127], [10770, 127], [10770, 7620]], "slope": 26.565, "overhang": 610, "level": "Roof Plate", "offset": 0}
+# Covered patios and the porch: 2:12 sheds from just under the main eaves down to the posts the plan draws.
+type {"category": "column", "name": "Post 6x6", "width": 152, "depth": 152}
+roof {"boundary": [[6782, 20701], [6782, 15418], [5817, 15418], [5817, 20701]], "slope": 9.462, "overhang": 305, "gables": [0, 1, 3], "level": "Roof Plate", "offset": -466}
+column {"at": [5817, 20066], "type": "Post 6x6", "height": 2277}
+column {"at": [5817, 15977], "type": "Post 6x6", "height": 2277}
+roof {"boundary": [[76, 8560], [76, 4902], [-1956, 4902], [-1956, 8560]], "slope": 9.462, "overhang": 305, "gables": [0, 1, 3], "level": "Roof Plate", "offset": -641}
+column {"at": [-1956, 8280], "type": "Post 6x6", "height": 2102}
+column {"at": [-1956, 5232], "type": "Post 6x6", "height": 2102}
+roof {"boundary": [[10770, 3759], [10770, 1778], [4826, 1778], [4826, 3759]], "slope": 9.462, "overhang": 305, "gables": [0, 2, 3], "level": "Roof Plate", "offset": -635}
+column {"at": [5512, 1778], "type": "Post 6x6", "height": 2108}
+column {"at": [7772, 1778], "type": "Post 6x6", "height": 2108}
+column {"at": [10058, 1778], "type": "Post 6x6", "height": 2108}
+# Overall dimensions.
+dimension {"refs": [[76, 5207], [18009, 5207]], "at": [9144, -762]}
+dimension {"refs": [[14783, 20701], [14783, 127]], "at": [18999, 10363]}
+graphics {"view": "{3D}", "hide": ["levels"]}
+# Plan at 1:50 on screen so the room names stay clear of the walls.
+scale {"view": "Level 1", "scale": 50}

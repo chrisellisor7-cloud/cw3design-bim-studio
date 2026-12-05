@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cw3 Plan Studio</title>
+<style>
+  :root { --bg: #f6f5f2; --panel: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #dcd9d2; --accent: #2a5d8f; --ok: #2e7d32; --bad: #b3261e; --warn: #9a6700; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1a; --panel: #252523; --ink: #ecebe7; --muted: #a3a19b; --line: #3a3936; --accent: #7fb0e0; --ok: #7cc47f; --bad: #f08a80; --warn: #e0b45a; }
+    .plan svg { background: #fff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; }
+  header span { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 56px); }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  aside { padding: 18px 20px; border-right: 1px solid var(--line); background: var(--panel); }
+  aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 8px; }
+  aside h2:first-child { margin-top: 0; }
+  label { display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer; }
+  label small { color: var(--muted); display: block; }
+  .row { display: grid; grid-template-columns: 1fr 90px; align-items: center; gap: 8px; margin: 6px 0; }
+  .row.wide { grid-template-columns: 1fr 160px; } .pair { display: flex; gap: 4px; } .pair input { min-width: 0; }
+  input[type=number], select { width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 6px 12px; cursor: pointer; }
+  button.primary { width: 100%; margin-top: 16px; padding: 10px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .55; cursor: wait; }
+  #status { margin-top: 12px; color: var(--muted); font-size: 13px; min-height: 2.6em; }
+  section#out { padding: 18px 22px; overflow: auto; }
+  .empty { color: var(--muted); max-width: 620px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .scores { display: flex; gap: 22px; flex-wrap: wrap; }
+  .scores div { min-width: 90px; }
+  .scores b { display: block; font-size: 22px; }
+  .scores span { color: var(--muted); font-size: 12px; }
+  .plan { overflow: auto; }
+  .plan svg { max-width: 100%; height: auto; }
+  .downloads { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  details summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
+  .rejects { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cw3 Plan Studio</h1>
+  <span>Design engine: program, adjacency, circulation, rooms. Every plan shown passed the design review.</span>
+</header>
+<main>
+  <aside>
+    <h2>House</h2>
+    <select id="template">
+      <option value="two-story">Two-story, 3 bedrooms, about 2,150 sf</option>
+      <option value="gallery-ranch">One-story ranch, 3 bedrooms, about 1,850 sf</option>
+    </select>
+    <h2>Options</h2>
+    <label><input type="checkbox" id="fireplace"> <span>Fireplace<small>Gas, on an outside wall, TV above</small></span></label>
+    <label><input type="checkbox" id="genkan"> <span>Genkan<small>Tiled shoe area inside the front door</small></span></label>
+    <label><input type="checkbox" id="engawa"> <span>Engawa<small>Covered veranda along the back</small></span></label>
+    <label><input type="checkbox" id="tatami"> <span>Tatami sizing<small>Bedrooms and office in 3 by 6 ft mats</small></span></label>
+    <h2>Site</h2>
+    <div class="row"><span>North, degrees clockwise from the back of the house (blank if unknown)</span><input type="number" id="north" min="0" max="359" placeholder="none"></div>
+    <div class="row wide"><span>Lot width and depth, ft (blank for an assumed lot)</span><span class="pair"><input type="number" id="lotW" min="20" placeholder="width"> <input type="number" id="lotD" min="40" placeholder="depth"></span></div>
+    <div class="row wide"><span>Setbacks, ft: front, side, rear (blank for 20, 5, 20)</span><span class="pair"><input type="number" id="sbF" min="0" placeholder="20"> <input type="number" id="sbS" min="0" placeholder="5"> <input type="number" id="sbR" min="0" placeholder="20"></span></div>
+    <h2>Search</h2>
+    <div class="row"><span>Plans to show</span><input type="number" id="count" min="1" max="6" value="3"></div>
+    <div class="row"><span>Layouts to try</span><input type="number" id="tries" min="10" max="2000" value="80"></div>
+    <div class="row"><span>Seed (change for new layouts)</span><input type="number" id="seed" min="1" value="1"></div>
+    <button class="primary" id="go">Generate plans</button>
+    <div id="status"></div>
+  </aside>
+  <section id="out">
+    <div class="empty">
+      <p>Pick the house and options, then press <b>Generate plans</b>. The engine tries many layouts, throws out every one
+      that fails a code or design check, and ranks the rest by walks through the house, sightlines and daylight.</p>
+      <p>Each plan can be downloaded as a drawing (SVG), as cw3-plan/2 data for the inspector, and as a BIM Studio script
+      that builds the 3D model, and as drafting sheets drawn to standard conventions (site plan, floor plans, roof plan, front, back and side elevations, a building section, interior elevations of the kitchen and baths, and door and window schedules) that print to PDF.</p>
+    </div>
+  </section>
+</main>
+<script id="engine-sources" type="application/json">/*__ENGINE_SOURCES__*/</script>
+<script>
+'use strict';
+// The engine runs in a worker, from module sources embedded in this page, so the app works opened
+// straight from a disk or drive with no server.
+const SOURCES = JSON.parse(document.getElementById('engine-sources').textContent);
+
+const WORKER = `
+const NODE_STUB = 'const no = (n) => () => { throw new Error(n + " is not available in the browser"); };'
+  + 'export const spawnSync = no("spawnSync"), writeFileSync = no("writeFileSync"), existsSync = () => false,'
+  + ' mkdirSync = no("mkdirSync"), readFileSync = no("readFileSync"), join = (...a) => a.join("/");';
+const stubUrl = URL.createObjectURL(new Blob([NODE_STUB], { type: 'text/javascript' }));
+function dirOf(p) { return p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''; }
+function resolve(from, spec) {
+  const parts = (dirOf(from) ? dirOf(from).split('/') : []);
+  for (const s of spec.split('/')) { if (s === '.' || s === '') continue; if (s === '..') parts.pop(); else parts.push(s); }
+  return parts.join('/');
+}
+function load(sources) {
+  const urls = {}; const busy = new Set();
+  const re = /(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)(['"])([^'"]+)\\2/g;
+  const url = (path) => {
+    if (urls[path]) return urls[path];
+    if (!(path in sources)) throw new Error('missing engine module ' + path);
+    if (busy.has(path)) throw new Error('circular import at ' + path);
+    busy.add(path);
+    const code = sources[path].replace(re, (m, head, q, spec) => {
+      if (spec.startsWith('node:')) return head + q + stubUrl + q;
+      if (!spec.startsWith('.')) return m;
+      return head + q + url(resolve(path, spec)) + q;
+    });
+    busy.delete(path);
+    return (urls[path] = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+  };
+  return url;
+}
+let mods = null;
+self.onmessage = async (e) => {
+  const { sources, request } = e.data;
+  try {
+    if (!mods) {
+      const url = load(sources);
+      mods = {
+        model: await import(url('engine/model.mjs')),
+        gen: await import(url('engine/generate.mjs')),
+        exp: await import(url('engine/export.mjs')),
+        svg: await import(url('engine/svg.mjs')),
+        bim: await import(url('engine/bim.mjs')),
+        draft: await import(url('engine/drafting.mjs')),
+      };
+    }
+    const r = request;
+    const site = r.north != null || r.lot ? { ...(r.north != null ? { northDeg: r.north } : {}), ...(r.lot ? { lot: r.lot } : {}) } : null;
+    const model = mods.model.createHouseModel({ template: r.template, options: r.options, ...(site ? { site } : {}) });
+    const t0 = Date.now();
+    const res = mods.gen.generateOptions(model, { count: r.count, tries: r.tries, seed: r.seed });
+    const options = res.options.map((p, i) => {
+      const label = 'Option ' + (i + 1);
+      const plan2 = mods.exp.toCw3Plan2(p, { label });
+      const s = p.score;
+      return {
+        label,
+        score: { total: s.total, walks: s.walks, sightlines: s.sightlines, daylight: s.daylight },
+        heated: Math.round(p.review.heated),
+        // Gates are the review's checks; preferences are its design preferences and the object flags.
+        checks: [
+          ...p.review.checks.map((c) => ({ id: c.id, label: c.rule || c.label || c.id, ok: !!c.ok, detail: c.detail || '', source: c.source || '', flag: false })),
+          ...(p.review.prefs || []).map((c) => ({ id: c.id, label: c.rule || c.id, ok: !!c.ok, detail: c.detail || '', source: c.source || '', flag: true })),
+          ...(p.review.flags || []).filter((f) => !f.preference).map((f) => ({ id: f.id, label: f.rule || f.id, ok: false, detail: f.detail || '', source: f.source || '', flag: true })),
+        ],
+        walks: (p.walks.furnished ? p.walks.furnished.rows : []).map((w) => ({ route: w.route, from: w.from, to: w.to, empty: w.empty, furnished: w.furnished })),
+        svg: mods.svg.planSVG(p, { title: label + ': score ' + s.total.toFixed(1) + ' (walks ' + s.walks.toFixed(0) + ', sightlines ' + s.sightlines.toFixed(0) + ', daylight ' + s.daylight.toFixed(0) + ')' }),
+        plan2: JSON.stringify(plan2, null, 2),
+        bim: mods.bim.bimScript(plan2, { name: label }).script,
+        // Human copy: standard drafting sheets, one per level, in one page that prints to PDF.
+        drafting: mods.draft.draftingSheets(plan2, { title: r.template.replace(/-/g, ' ') + ', ' + label }).html,
+        objects: p.fixtures.fixtures.filter((o) => o.rect).length,
+      };
+    });
+    self.postMessage({ ok: true, error: res.error || null, stats: res.stats, options, ms: Date.now() - t0 });
+  } catch (err) {
+    self.postMessage({ ok: false, error: String(err && err.stack || err) });
+  }
+};
+`;
+
+const $ = (id) => document.getElementById(id);
+let worker = null; let timer = null; let result = null; let shown = 0; let request = null;
+
+// A browser that will not start a worker from this page (some lock down pages opened from a drive)
+// runs the same engine code on the page itself; the page then pauses while it works.
+function inPage() {
+  const self = { postMessage: (m) => setTimeout(() => done(m), 0) };
+  return { postMessage: (data) => setTimeout(() => new Function('self', WORKER + '; return self.onmessage;')(self)({ data }), 50), terminate() {} };
+}
+function newWorker() {
+  if (worker) worker.terminate();
+  try {
+    worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })), { type: 'module' });
+  } catch (err) { worker = inPage(); return; }
+  let heard = false;
+  worker.onmessage = (e) => { heard = true; done(e.data); };
+  worker.onerror = (e) => {
+    if (heard) return done({ ok: false, error: e.message || 'the engine stopped' });
+    e.preventDefault && e.preventDefault();
+    worker.terminate(); worker = inPage(); worker.postMessage({ sources: SOURCES, request });
+  };
+}
+
+function go() {
+  const north = $('north').value.trim();
+  const num = (id) => { const v = $(id).value.trim(); return v === '' || !(Number(v) >= 0) ? null : Number(v); };
+  const lotW = num('lotW'), lotD = num('lotD');
+  const lot = lotW > 0 && lotD > 0 ? { width: lotW, depth: lotD, ...(num('sbF') != null ? { front: num('sbF') } : {}), ...(num('sbS') != null ? { side: num('sbS') } : {}), ...(num('sbR') != null ? { rear: num('sbR') } : {}) } : null;
+  request = {
+    template: $('template').value,
+    options: { fireplace: $('fireplace').checked, genkan: $('genkan').checked, engawa: $('engawa').checked, tatami: $('tatami').checked },
+    north: north === '' ? null : ((Number(north) % 360) + 360) % 360,
+    lot,
+    count: Math.max(1, Math.min(6, Number($('count').value) || 3)),
+    tries: Math.max(10, Math.min(2000, Number($('tries').value) || 80)),
+    seed: Math.max(1, Number($('seed').value) || 1),
+  };
+  newWorker();
+  $('go').disabled = true;
+  const t0 = Date.now();
+  const tick = () => { $('status').textContent = `Trying ${request.tries} layouts and checking each one... ${Math.round((Date.now() - t0) / 1000)} s`; };
+  tick(); timer = setInterval(tick, 1000);
+  worker.postMessage({ sources: SOURCES, request });
+}
+
+function done(msg) {
+  clearInterval(timer); $('go').disabled = false;
+  if (!msg.ok) { $('status').innerHTML = `<span class="bad">The engine hit an error.</span>`; $('out').innerHTML = `<div class="card"><pre>${esc(msg.error)}</pre></div>`; return; }
+  result = msg; shown = 0;
+  const n = msg.options.length;
+  $('status').textContent = n
+    ? `${msg.stats.passed} of ${msg.stats.tried} layouts passed the review; showing the best ${n}. ${(msg.ms / 1000).toFixed(0)} s.`
+    : `None of ${msg.stats.tried} layouts passed. Try more layouts or another seed.`;
+  render();
+}
+
+function ftin(ft) {
+  if (ft == null) return 'no route';
+  let f = Math.floor(ft); let i = Math.round((ft - f) * 12);
+  if (i === 12) { f += 1; i = 0; }
+  return `${f}'-${i}"`;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// Inside the Claude artifact viewer a page saves files through its downloads capability; opened from
+// a disk or drive, a plain download link does it.
+let saver = null;
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then((d) => { saver = d; }).catch(() => {});
+async function download(name, text, type) {
+  if (saver) { try { await saver.save({ filename: name, data: text }); } catch (e) { $('status').textContent = 'The file was not saved.'; } return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function render() {
+  const r = result; const out = $('out');
+  const rej = Object.entries(r.stats.rejected || {}).sort((a, b) => b[1] - a[1]).slice(0, 8)
+    .map(([k, v]) => `${esc(k)} ${v}`).join(', ');
+  if (!r.options.length) { out.innerHTML = `<div class="card"><p>No plan passed.</p><p class="rejects">Most common reasons: ${rej || 'none'}.</p></div>`; return; }
+  const o = r.options[shown];
+  const gates = o.checks.filter((c) => !c.flag); const flags = o.checks.filter((c) => c.flag);
+  const flagsOff = flags.filter((c) => !c.ok);
+  const base = `cw3-${request.template}-seed${request.seed}-option${shown + 1}`;
+  out.innerHTML = `
+    <div class="tabs">${r.options.map((x, i) => `<button data-i="${i}" class="${i === shown ? 'on' : ''}">${esc(x.label)} · ${x.score.total.toFixed(1)}</button>`).join('')}</div>
+    <div class="card">
+      <div class="scores">
+        <div><b>${o.score.total.toFixed(1)}</b><span>Score out of 100</span></div>
+        <div><b>${o.score.walks.toFixed(0)}</b><span>Walks</span></div>
+        <div><b>${o.score.sightlines.toFixed(0)}</b><span>Sightlines</span></div>
+        <div><b>${o.score.daylight.toFixed(0)}</b><span>Daylight</span></div>
+        <div><b>${o.heated.toLocaleString()}</b><span>Heated sf</span></div>
+      </div>
+      <div class="downloads">
+        <button data-dl="svg">Drawing (SVG)</button>
+        <button data-dl="plan">Plan data (cw3-plan/2)</button>
+        <button data-dl="bim">BIM Studio script</button>
+        <button data-dl="drafting">Drafting sheets (print to PDF)</button>
+      </div>
+    </div>
+    <div class="card plan">${o.svg}</div>
+    <div class="card">
+      <details ${flagsOff.length ? 'open' : ''}><summary>Design preferences: ${flags.length - flagsOff.length} of ${flags.length} met</summary>
+        <table><tr><th></th><th>Check</th><th>Result</th><th>Source</th></tr>
+        ${flags.map((c) => `<tr><td class="${c.ok ? 'ok' : 'warn'}">${c.ok ? '✓' : '•'}</td><td>${esc(c.label)}</td><td>${esc(c.detail)}</td><td>${esc(c.source)}</td></tr>`).join('')}</table>
+      </details>
+      <details><summary>Code and design gates: all ${gates.length} passed</summary>
+        <table><tr><th></th><th>Check</th><th>Result</th><th>Source</th></tr>
+        ${gates.map((c) => `<tr><td class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '✓' : '✗'}</td><td>${esc(c.label)}</td><td>${esc(c.detail)}</td><td>${esc(c.source)}</td></tr>`).join('')}</table>
+      </details>
+      <details><summary>Daily walks with the furniture in</summary>
+        <table><tr><th>Route</th><th>From</th><th>To</th><th>Empty</th><th>Furnished</th></tr>
+        ${o.walks.map((w) => `<tr><td>${esc(w.route)}</td><td>${esc(w.from)}</td><td>${esc(w.to)}</td><td>${ftin(w.empty)}</td><td>${ftin(w.furnished)}</td></tr>`).join('')}</table>
+      </details>
+      <p class="rejects">Layouts thrown out, most common reasons: ${rej || 'none'}.</p>
+    </div>`;
+  out.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { shown = Number(b.dataset.i); render(); }));
+  out.querySelectorAll('[data-dl]').forEach((b) => (b.onclick = () => {
+    if (b.dataset.dl === 'svg') download(base + '.svg', o.svg, 'image/svg+xml');
+    if (b.dataset.dl === 'plan') download(base + '.cw3-plan2.json', o.plan2, 'application/json');
+    if (b.dataset.dl === 'bim') download(base + '.bimcraft.txt', o.bim, 'text/plain');
+    if (b.dataset.dl === 'drafting') download(base + '-drafting.html', o.drafting, 'text/html');
+  }));
+}
+
+$('template').onchange = () => { $('tries').value = $('template').value === 'gallery-ranch' ? 60 : 80; };
+$('go').onclick = go;
+</script>
+</body>
+</html>
