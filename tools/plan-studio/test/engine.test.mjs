@@ -651,3 +651,12 @@ test('door and window schedules: every opening once with the plan tags, egress f
     for (const n of ['DOOR SCHEDULE', 'WINDOW SCHEDULE', 'R310.2', 'R302.5.1', 'R303.1', 'R312.2.1']) assert.ok(sheet.svg.includes(n), n);
   }
 });
+
+test('morning rush: the mudroom is the family way out, not a detour; any other room on the way out is flagged', () => {
+  const ranch = generateOptions(createHouseModel({ template: 'gallery-ranch' }), { count: 1, tries: 60, seed: 1 }).options[0];
+  assert.ok(ranch.walks.rush.flags.every((f) => !/crosses.*Mudroom/.test(f)), 'the mudroom alone is never flagged');
+  assert.ok(ranch.walks.rush.ok, `ranch leaves through the mudroom cleanly: ${ranch.walks.rush.flags.join(' ')}`);
+  // The two-story's walk-through pantry (Chris 2026-12-02) still sits on the way out, and the check says so.
+  const two = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
+  assert.ok(two.walks.rush.flags.some((f) => /crosses Pantry\.$/.test(f)));
+});

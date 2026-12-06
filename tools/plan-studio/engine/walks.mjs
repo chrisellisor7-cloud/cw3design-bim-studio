@@ -32,6 +32,8 @@ export function mealTest(g, fixtures) {
   return r;
 }
 
+const PASSAGE = new Set(['Mudroom', 'Entry', 'Hall', 'Upper Hall', 'Stair', 'Stairwell']);
+
 export function morningRush(g) {
   const leg = (a, b) => shortest(g, a, b);
   // The family leaves the way it comes home, through the garage (Chris, 2026-12-02); a house
@@ -46,7 +48,10 @@ export function morningRush(g) {
   const sum = (xs) => xs.reduce((s, x) => s + x.len, 0);
   const r = { a: sum(A), b: sum(B), c: sum(C), leave: A[2].len, narrowest: Math.min(...all.map((x) => x.minClear)) };
   if (B[0].path.includes('Living')) flags.push('Bedroom 2 reaches the hall bath through the living room.');
-  if (A[2].crossed.length) flags.push(`Leaving from the kitchen crosses ${A[2].crossed.join(', ')}.`);
+  // The mudroom is the family's way in and out (Chris, 2026-12-02), and a garage may open only into
+  // a service room (A12), so passing through it is the route, not a detour. Any other room counts.
+  const crossed = A[2].crossed.filter((n) => !PASSAGE.has(n));
+  if (crossed.length) flags.push(`Leaving from the kitchen crosses ${crossed.join(', ')}.`);
   if (r.narrowest < 36) flags.push(`A ${r.narrowest.toFixed(0)} in door sits on a morning route.`);
   r.flags = flags;
   r.ok = !flags.length;
