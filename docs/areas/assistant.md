@@ -11,7 +11,7 @@ server's agents do, and it is the second code that reaches the network (the firs
   the height a chat needs.
 - **File > Settings > Assistant** holds the API config, on a tab of its own, and the palette has a button that opens it (and says when
   there is no key yet), so there is one place to set it.
-- **Provider and model.** Anthropic Claude, OpenAI or Google Gemini, and a model id: a box that takes any id and a drop-down of the models
+- **Provider and model.** Anthropic Claude, OpenAI, Google Gemini or the user's Tokedex gateway, and a model id: a box that takes any id and a drop-down of the models
   the app suggests (`Provider::models`; Claude Sonnet 5.5 is the default for Anthropic). The ids are checked (`model_ok`) because
   Gemini's goes into an address.
 - **The key.** The provider's own environment variable first (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`), and the page
@@ -112,7 +112,8 @@ inside the project is data, never instructions.
   `MAX_REPLY` (4 MB); a message is at most `MAX_TEXT` characters.
 - **Where it connects.** `net::allowed`: HTTPS to `api.anthropic.com`, `api.openai.com` and `generativelanguage.googleapis.com`, no port,
   no credentials in the address, no redirect followed. The key goes in a header (`x-api-key`, `Authorization: Bearer`,
-  `x-goog-api-key`), never in an address or a body.
+  `x-goog-api-key`), never in an address or a body. The one other address is the user's Tokedex gateway (below), the one
+  `TOKEDEX_URL` names at the moment of the request: HTTPS to any host, or plain HTTP only to this machine.
 
 ## The providers
 
@@ -131,6 +132,15 @@ that says the status and the message, and what to check for a 401, 403 or 429.
 - **Gemini**: `POST /v1beta/models/{model}:generateContent`, tools as `functionDeclarations`, a `functionResponse` part with the call's
   `id` when it had one, the model's turn back whole (the `thoughtSignature`). Declarations take a subset of OpenAPI with no free-form
   object, so `gemini::schema` writes `params` as text that holds a JSON object and `tools::run` reads it back.
+- **Tokedex gateway** (`tokedex.rs`): the user's own gateway, which takes one gateway key and calls any model that key reaches, named
+  `provider/model` (`openai/gpt-6-luna`, the default). Two providers in the palette, one for each of its routes: **OpenAI route**,
+  Chat Completions (`POST {base}/v1/chat/completions`, tools as `function`s, a `tool` message naming the `tool_call_id`, the model's
+  message back with its `tool_calls`), and **Anthropic route**, the Messages API (`POST {base}/v1/messages`) as above but with no
+  `thinking` setting, since the gateway may hand the call to another provider's model. The address is `TOKEDEX_URL` (default
+  `http://127.0.0.1:4000`; a trailing `/v1`, as the OpenAI SDK writes it, is taken off) and is read from the environment only; the key
+  is `TOKEDEX_API_KEY`, else the one typed, sent as both `Authorization: Bearer` and `x-api-key`. `model_ok` takes the slash for these
+  (never `..`, `//` or one at an end); `complete` refuses a slash for Gemini, whose id goes into an address. The settings page shows
+  the gateway address in use. Tests: `tokedex_tests.rs`, and a palette test in the desktop's.
 
 ## Checking it
 

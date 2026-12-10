@@ -1,5 +1,6 @@
 //! The assistant's network: HTTPS POSTs to the three providers' API hosts, through ureq with rustls (Mozilla's root certificates
-//! built in), and nowhere else. A request goes only to an address [`allowed`] says yes to, a redirect is never followed (so no
+//! built in), and to the user's Tokedex gateway at the address `TOKEDEX_URL` names now ([`crate::tokedex`]: HTTPS, or plain HTTP to
+//! this machine only), and nowhere else. A request goes only to an address [`allowed`] says yes to, a redirect is never followed (so no
 //! reply can send the key anywhere else), and a reply is read up to [`MAX_REPLY`]. The key travels in a header, never in an
 //! address, and no message made here has it in it.
 
@@ -55,6 +56,8 @@ const WAIT: Duration = Duration::from_secs(5 * 60);
 
 pub struct Ureq {
     agent: Agent,
+    /// Plain HTTP, for the gateway on this machine only ([`crate::tokedex::base_from`] allows no other plain address).
+    local: Agent,
     /// In a test, the one address a request may go to (a server on this machine); none: what [`allowed`] allows.
     only: Option<String>,
 }
@@ -81,17 +84,20 @@ fn agent(https_only: bool) -> Agent {
 
 impl Ureq {
     pub fn new() -> Ureq {
-        Ureq { agent: agent(true), only: None }
+        Ureq { agent: agent(true), local: agent(false), only: None }
     }
 
     /// For tests: talks plain HTTP to the server at `base` on this machine, and to nothing else.
     #[cfg(test)]
     pub(crate) fn loopback(base: &str) -> Ureq {
-        Ureq { agent: agent(false), only: Some(format!("{base}/")) }
+        Ureq { agent: agent(false), local: agent(false), only: Some(format!("{base}/")) }
     }
 
     fn allowed(&self, url: &str) -> bool {
-        self.only.as_ref().map_or_else(|| allowed(url), |only| url.starts_with(only))
+        match &self.only {
+            Some(only) => url.starts_with(only),
+            None => allowed(url) || crate::tokedex::base().is_ok_and(|base| crate::tokedex::allowed(url, &base)),
+        }
     }
 }
 
@@ -101,7 +107,9 @@ impl Net for Ureq {
             return Err(format!("won't send to {}", host_of(&request.url)));
         }
         let host = host_of(&request.url);
-        let mut call = self.agent.post(&request.url).header("Content-Type", "application/json");
+        // Only the gateway on this machine is reached over plain HTTP: `allowed` passed it, and no provider's host is plain.
+        let agent = if crate::tokedex::is_plain_http(&request.url) { &self.local } else { &self.agent };
+        let mut call = agent.post(&request.url).header("Content-Type", "application/json");
         for (name, value) in &request.headers {
             call = call.header(name, value);
         }

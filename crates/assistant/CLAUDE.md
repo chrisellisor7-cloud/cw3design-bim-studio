@@ -10,7 +10,8 @@ What comes from the network is hostile, and what goes out is the user's:
 
 - A reply is read up to `MAX_REPLY` and parsed leniently; one that is not what the provider documents is an `Err` for the chat to show,
   never a panic. A tool call's arguments are checked before anything runs (`tools::run`).
-- Requests go only to the three hosts (`net::allowed`), over HTTPS, with no redirect followed; the key travels in a header and is in
+- Requests go only to the three hosts (`net::allowed`), or to the Tokedex gateway's two endpoints at the address `TOKEDEX_URL` names
+  now (`tokedex::allowed`; HTTPS, or plain HTTP to this machine only, on its own agent), over HTTPS for the providers, with no redirect followed; the key travels in a header and is in
   no address, no message and no `Debug` (`Request`'s prints no headers). A key or model id with odd characters never reaches a header
   or an address (`key_ok`, `model_ok`).
 - What goes out is capped: a tool result (`MAX_RESULT`), the conversation (`MAX_HISTORY`), the replies one message may take
