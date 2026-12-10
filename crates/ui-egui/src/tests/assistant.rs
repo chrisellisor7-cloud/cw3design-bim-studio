@@ -195,6 +195,30 @@ fn the_key_in_the_environment_comes_before_the_one_typed_and_is_not_asked_for() 
 }
 
 #[test]
+fn the_tokedex_gateway_takes_its_key_from_the_environment_and_a_provider_slash_model_id() {
+    let reply = json!({"choices": [{"message": {"role": "assistant", "content": "hello"}, "finish_reason": "stop"}]}).to_string();
+    for (profile, build) in BOTH {
+        let (mut h, net) = open(build, Fake::default().reply(200, reply.clone()));
+        h.state_mut().assistant.provider = bimcraft_assistant::Provider::Tokedex;
+        h.state_mut().assistant.model = "openai/gpt-6-luna".into();
+        h.state_mut().assistant.env = |name| (name == "TOKEDEX_API_KEY").then(|| KEY.to_string());
+        h.run();
+        settings(&mut h);
+        h.get_by_label_contains("Using the key in TOKEDEX_API_KEY");
+        h.get_by_label_contains("TOKEDEX_URL");
+        close_settings(&mut h);
+        write(&mut h, "Reply with exactly the word hello.");
+        click_in_palette(&mut h, "Agree and send");
+        finish(&mut h);
+        let sent = net.seen();
+        assert!(sent[0].url.ends_with("/v1/chat/completions"), "{profile}: {}", sent[0].url);
+        assert!(sent[0].body.contains("openai/gpt-6-luna"), "{profile}");
+        assert!(sent[0].headers.contains(&("Authorization".into(), format!("Bearer {KEY}"))), "{profile}");
+        assert_eq!(h.state().assistant.log().last(), Some(&bimcraft_assistant::Line::Says("hello".into())), "{profile}");
+    }
+}
+
+#[test]
 fn a_send_with_no_key_or_a_bad_model_says_what_is_missing_and_goes_nowhere() {
     for (profile, build) in BOTH {
         let (mut h, net) = open(build, Fake::default());
