@@ -502,6 +502,14 @@ impl BimApp {
                 ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.model).hint_text(a.provider.default_model())).labelled_by(l.id);
             });
         });
+        if a.provider.is_gateway() {
+            // The gateway's address is the environment's alone: nothing typed here, nothing a reply says.
+            let said = match bimcraft_assistant::tokedex::base() {
+                Ok(base) => tf("Gateway: {} (set {} to change it)", &[&base, bimcraft_assistant::tokedex::URL_ENV]),
+                Err(e) => e,
+            };
+            ui.label(RichText::new(said).color(pal().muted));
+        }
         heading(ui, msg!("API key"));
         if let Some(var) = a.env_key().map(|_| a.provider.env()) {
             ui.label(RichText::new(tf("Using the key in {}", &[var])).color(pal().muted));

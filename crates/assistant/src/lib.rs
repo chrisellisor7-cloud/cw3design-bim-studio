@@ -26,6 +26,9 @@ mod shared_tests;
 pub mod testing;
 #[cfg(test)]
 mod tests;
+pub mod tokedex;
+#[cfg(test)]
+mod tokedex_tests;
 pub mod tools;
 pub mod wire;
 
@@ -80,10 +83,19 @@ pub enum Provider {
     Anthropic,
     OpenAi,
     Gemini,
+    /// The user's Tokedex gateway, through its OpenAI-compatible route ([`tokedex`]).
+    Tokedex,
+    /// The user's Tokedex gateway, through its Anthropic-compatible route.
+    TokedexAnthropic,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 3] = [Provider::Anthropic, Provider::OpenAi, Provider::Gemini];
+    pub const ALL: [Provider; 5] = [Provider::Anthropic, Provider::OpenAi, Provider::Gemini, Provider::Tokedex, Provider::TokedexAnthropic];
+
+    /// Whether it is the user's own gateway, at the address `TOKEDEX_URL` names, rather than a provider's API host.
+    pub fn is_gateway(self) -> bool {
+        matches!(self, Provider::Tokedex | Provider::TokedexAnthropic)
+    }
 
     /// What the palette calls it.
     pub fn name(self) -> &'static str {
@@ -91,6 +103,8 @@ impl Provider {
             Provider::Anthropic => "Anthropic Claude",
             Provider::OpenAi => "OpenAI",
             Provider::Gemini => "Google Gemini",
+            Provider::Tokedex => "Tokedex gateway (OpenAI route)",
+            Provider::TokedexAnthropic => "Tokedex gateway (Anthropic route)",
         }
     }
 
@@ -100,6 +114,8 @@ impl Provider {
             Provider::Anthropic => "anthropic",
             Provider::OpenAi => "openai",
             Provider::Gemini => "gemini",
+            Provider::Tokedex => "tokedex",
+            Provider::TokedexAnthropic => "tokedex-anthropic",
         }
     }
 
@@ -113,6 +129,7 @@ impl Provider {
             Provider::Anthropic => "ANTHROPIC_API_KEY",
             Provider::OpenAi => "OPENAI_API_KEY",
             Provider::Gemini => "GEMINI_API_KEY",
+            Provider::Tokedex | Provider::TokedexAnthropic => tokedex::KEY_ENV,
         }
     }
 
@@ -122,6 +139,10 @@ impl Provider {
             Provider::Anthropic => &["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1", "claude-haiku-5-5"],
             Provider::OpenAi => &["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.5"],
             Provider::Gemini => &["gemini-3.8-flash", "gemini-3.5-flash"],
+            // A gateway names a model `provider/model`: any the gateway key can call.
+            Provider::Tokedex | Provider::TokedexAnthropic => {
+                &["openai/gpt-6-luna", "openai/gpt-6-astra", "anthropic/claude-sonnet-5-5", "google/gemini-3.8-flash"]
+            }
         }
     }
 
@@ -240,9 +261,15 @@ pub fn key_ok(key: &str) -> bool {
     (8..=KEY_MAX).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic())
 }
 
-/// Whether `model` could be a model id: letters, digits, dots, dashes and underscores. It goes into an address for Gemini.
+/// Whether `model` could be a model id: letters, digits, dots, dashes and underscores, and a gateway's `provider/model` slash
+/// between two of them (never `..`, never at an end). Gemini's id goes into an address, so [`complete`] takes no slash for it.
 pub fn model_ok(model: &str) -> bool {
-    (1..=100).contains(&model.len()) && model.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+    (1..=100).contains(&model.len())
+        && model.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'/'))
+        && !model.contains("..")
+        && !model.contains("//")
+        && !model.starts_with('/')
+        && !model.ends_with('/')
 }
 
 /// `text` cut to `max` characters, with an ellipsis where it was cut.
@@ -275,8 +302,15 @@ pub(crate) fn json_body(who: &str, body: &str) -> Result<Value, String> {
 }
 
 /// One round trip: the conversation to `provider`'s model, and its reply. Runs on a thread of the caller's.
+/// A gateway provider's address is `TOKEDEX_URL`'s, read now.
 pub fn complete(provider: Provider, net: &dyn net::Net, model: &str, key: &str, history: &[Msg]) -> Result<Reply, String> {
-    if !model_ok(model) {
+    let base = if provider.is_gateway() { tokedex::base()? } else { String::new() };
+    complete_at(provider, net, &base, model, key, history)
+}
+
+/// [`complete`] with the gateway's base address given (as [`tokedex::base_from`] makes it); a provider's own API ignores it.
+pub fn complete_at(provider: Provider, net: &dyn net::Net, base: &str, model: &str, key: &str, history: &[Msg]) -> Result<Reply, String> {
+    if !model_ok(model) || (provider == Provider::Gemini && model.contains('/')) {
         return Err("the model id has characters a model id never has: letters, digits, . - _ only".into());
     }
     if !key_ok(key) {
@@ -286,11 +320,15 @@ pub fn complete(provider: Provider, net: &dyn net::Net, model: &str, key: &str, 
         Provider::Anthropic => anthropic::request(model, key, history),
         Provider::OpenAi => openai::request(model, key, history),
         Provider::Gemini => gemini::request(model, key, history),
+        Provider::Tokedex => tokedex::openai_request(base, model, key, history),
+        Provider::TokedexAnthropic => tokedex::anthropic_request(base, model, key, history),
     };
     let (status, body) = net.post(&request)?;
     match provider {
         Provider::Anthropic => anthropic::parse(status, &body),
         Provider::OpenAi => openai::parse(status, &body),
         Provider::Gemini => gemini::parse(status, &body),
+        Provider::Tokedex => tokedex::openai_parse(status, &body),
+        Provider::TokedexAnthropic => tokedex::anthropic_parse(status, &body),
     }
 }

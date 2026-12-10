@@ -233,7 +233,7 @@ msgstr ""
 msgid "A calculator for coordinates: type a point as one system gives it and read it in another. Use it to check a survey point against the model, to give a contractor or a consultant the site coordinates of a point you know in the model, or to find where a GPS reading falls in the building. It only calculates: nothing in the project changes. Lengths are in mm; latitude and longitude in degrees."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:518
+#: crates/ui-egui/src/assistant.rs:526
 msgid "A chat is kept for each saved project, on this computer, beside settings.json (never in the project). A picture sent in it is not kept."
 msgstr ""
 
@@ -576,7 +576,7 @@ msgstr ""
 msgid "AI agents"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:505
+#: crates/ui-egui/src/assistant.rs:513
 msgid "API key"
 msgstr ""
 
@@ -1058,7 +1058,7 @@ msgstr "Agressiviteitsklasse"
 msgid "Agree and Ask the Agent"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:604
+#: crates/ui-egui/src/assistant.rs:612
 msgid "Agree and send"
 msgstr ""
 
@@ -1679,7 +1679,7 @@ msgstr "Eerst vragen"
 msgid "Ask the Agent"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:586
+#: crates/ui-egui/src/assistant.rs:594
 msgid "Ask the assistant to look at or change the project"
 msgstr ""
 
@@ -1730,7 +1730,7 @@ msgstr ""
 msgid "Assistant settings"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:793
+#: crates/ui-egui/src/assistant.rs:801
 msgid "Assistant: {}"
 msgstr ""
 
@@ -1760,7 +1760,7 @@ msgstr "Op de hartlijn van de muur"
 msgid "At wall finish"
 msgstr "Op de afwerking van de muur"
 
-#: crates/ui-egui/src/assistant.rs:597
+#: crates/ui-egui/src/assistant.rs:605
 msgid "Attach"
 msgstr ""
 
@@ -1776,7 +1776,7 @@ msgstr ""
 msgid "Attach Wall:"
 msgstr "Muur vasthechten:"
 
-#: crates/ui-egui/src/assistant.rs:622
+#: crates/ui-egui/src/assistant.rs:630
 msgid "Attach files"
 msgstr ""
 
@@ -1784,7 +1784,7 @@ msgstr ""
 msgid "Attached Walls"
 msgstr "Vastgehechte muren"
 
-#: crates/ui-egui/src/assistant.rs:570
+#: crates/ui-egui/src/assistant.rs:578
 msgid "Attached files go to {} with your message."
 msgstr ""
 
@@ -5431,7 +5431,7 @@ msgstr ""
 msgid "Delete the preset “{}”?"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:521
+#: crates/ui-egui/src/assistant.rs:529
 msgid "Delete the saved chats"
 msgstr ""
 
@@ -6800,7 +6800,7 @@ msgstr ""
 msgid "Enter a size above 0."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:586
+#: crates/ui-egui/src/assistant.rs:594
 msgid "Enter sends · Shift+Enter new line"
 msgstr ""
 
@@ -8054,6 +8054,10 @@ msgstr "Afstand tot element"
 msgid "Gate Valve"
 msgstr "Schuifafsluiter"
 
+#: crates/ui-egui/src/assistant.rs:508
+msgid "Gateway: {} (set {} to change it)"
+msgstr ""
+
 #: crates/ui-egui/src/editor.rs:1046
 msgid "Generic"
 msgstr "Generiek"
@@ -8067,11 +8071,11 @@ msgid "Geometry"
 msgstr "Geometrie"
 
 #: crates/ui-egui/src/assistant.rs:134
-#: crates/ui-egui/src/assistant.rs:653
+#: crates/ui-egui/src/assistant.rs:661
 msgid "Give a model id: letters, digits, dots and dashes only."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:661
+#: crates/ui-egui/src/assistant.rs:669
 msgid "Give an API key in the Assistant settings, or set {} in the environment."
 msgstr ""
 
@@ -8999,7 +9003,7 @@ msgstr ""
 msgid "In the library, not elements to select: {}"
 msgstr "In de bibliotheek, geen elementen om te selecteren: {}"
 
-#: crates/ui-egui/src/assistant.rs:542
+#: crates/ui-egui/src/assistant.rs:550
 msgid "In this Co-Work session your messages, and what the assistant reads of the project, go to the provider of the key each turn runs on: yours when you have one, else one lent to you. The palette says whose."
 msgstr "In deze Co-Work-sessie gaan je berichten en wat de assistent van het project leest bij elke beurt naar de aanbieder van de sleutel die wordt gebruikt: de jouwe als je er een hebt, anders een uitgeleende. Het palet zegt van wie."
 
@@ -13438,7 +13442,7 @@ msgstr "Kies schetslijnen (een kader kiest er meerdere); sleep het einde van een
 msgid "Pick sketch lines (a box picks several); drag a picked line's end to move it; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr "Kies schetslijnen (een kader kiest er meerdere); sleep het einde van een gekozen lijn om ze te verplaatsen; Delete verwijdert ze. Voltooi de bewerkmodus als elke lus gesloten is."
 
-#: crates/ui-egui/src/assistant.rs:598
+#: crates/ui-egui/src/assistant.rs:606
 msgid "Pick text files or pictures, or drop them here"
 msgstr ""
 
@@ -15028,7 +15032,7 @@ msgstr "Uit de lijst verwijderen"
 msgid "Remove from Project"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:564
+#: crates/ui-egui/src/assistant.rs:572
 msgid "Remove from the message"
 msgstr ""
 
@@ -15990,7 +15994,7 @@ msgstr "In Favorieten opslaan"
 msgid "Saved Path"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:516
+#: crates/ui-egui/src/assistant.rs:524
 msgid "Saved chats"
 msgstr ""
 
@@ -16478,7 +16482,7 @@ msgstr "{} geselecteerd; niets heeft deze: {}"
 msgid "Selection colour"
 msgstr "Selectiekleur"
 
-#: crates/ui-egui/src/assistant.rs:604
+#: crates/ui-egui/src/assistant.rs:612
 msgid "Send"
 msgstr ""
 
@@ -17682,7 +17686,7 @@ msgstr ""
 msgid "Stock length"
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:602
+#: crates/ui-egui/src/assistant.rs:610
 #: crates/ui-egui/src/pyaddins.rs:542
 #: crates/ui-egui/src/pyaddins.rs:717
 msgid "Stop"
@@ -18487,7 +18491,7 @@ msgstr "De assistent heeft het netwerk nodig, waarmee het venster van de host zo
 msgid "The assistant needs the network, which this window was started without."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:529
+#: crates/ui-egui/src/assistant.rs:537
 msgid "The assistant sends your messages, and what it reads of the open project, to this provider, and only when you send a message. The Assistant palette (AI) asks once before the first."
 msgstr ""
 
@@ -19214,7 +19218,7 @@ msgstr "Dunne lijnen"
 msgid "Thin Lines (TL): every line one pixel wide"
 msgstr "Dunne lijnen (TL): elke lijn één pixel breed"
 
-#: crates/ui-egui/src/assistant.rs:764
+#: crates/ui-egui/src/assistant.rs:772
 msgid "Thinking"
 msgstr ""
 
@@ -19524,7 +19528,7 @@ msgstr ""
 msgid "Toilets, washbasins and other fixtures a building needs for the people in it."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:513
+#: crates/ui-egui/src/assistant.rs:521
 msgid "Tokens used"
 msgstr ""
 
@@ -20294,7 +20298,7 @@ msgstr ""
 msgid "User Interface"
 msgstr "Gebruikersinterface"
 
-#: crates/ui-egui/src/assistant.rs:507
+#: crates/ui-egui/src/assistant.rs:515
 msgid "Using the key in {}"
 msgstr ""
 
@@ -21265,7 +21269,7 @@ msgstr "Je volgt {} niet meer"
 msgid "Your changes are saved in {}, not in the code."
 msgstr ""
 
-#: crates/ui-egui/src/assistant.rs:549
+#: crates/ui-egui/src/assistant.rs:557
 msgid "Your messages, and what the assistant reads of this project (its levels, elements, schedules), are sent to {}. Nothing is sent until you send a message."
 msgstr ""
 
