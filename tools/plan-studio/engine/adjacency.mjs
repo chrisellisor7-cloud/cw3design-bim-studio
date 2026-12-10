@@ -52,8 +52,10 @@ function twoStoryAdjacency() {
     // Main floor
     link('Garage', 'Mudroom', 'door', 'required', DOOR, 'Mudroom', 'Family entry: the garage opens into a service room, never a bedroom, dining or living room (A12).'),
     link('Mudroom', 'Laundry', 'door', 'required', DOOR, 'Laundry', 'Laundry off the mudroom on the main floor (Chris 2026-12-02).'),
-    link('Mudroom', 'Pantry', 'door', 'required', DOOR, 'Pantry', 'Family entry: garage to mudroom, then through a walk-through pantry to the kitchen, dropping groceries on the way (Chris 2026-12-02; meal test grocery route).'),
+    link('Mudroom', 'Pantry', 'open', 'required', 3.0, null, 'Family entry: garage to mudroom, then through a walk-through pantry to the kitchen, dropping groceries on the way (Chris 2026-12-02; meal test grocery route). A 36 in cased opening: in the 4 ft pantry beside the back hall a swinging door leaves no wall for shelves.'),
     link('Pantry', 'Kitchen', 'open', 'required', 3.0, null, 'Walk-through pantry: a 36 in cased opening to the kitchen, so the door swings leave room for shelves (meal test).'),
+    link('Mudroom', 'Back Hall', 'open', 'required', 3.0, null, 'Back hall beside the pantry: the family leaves the kitchen for the garage without walking through the pantry (Chris 2026-12-09; morning rush).'),
+    link('Back Hall', 'Kitchen', 'open', 'required', 3.0, null, 'Back hall opens to the kitchen with a 36 in cased opening (Chris 2026-12-09).'),
     link('Kitchen', 'Dining', 'open', 'required', null, null, 'Kitchen and dining share an opening so the hot carry crosses no room (D6).'),
     link('Dining', 'Living', 'open', 'required', null, null, 'One open great room for the public zone.'),
     link('Entry', 'Hall', 'open', 'required', null, null, 'Guest entry: the hall starts at the foyer, circulation before rooms.'),

@@ -6,6 +6,7 @@
 
 import { center } from './geometry.mjs';
 import { grid, PATH } from './furnish.mjs';
+import { viaPantry } from './walks.mjs';
 
 const R = PATH.through;
 const STEP = 0.25;
@@ -109,7 +110,8 @@ export function furnishedWalks(graph, rooms, plan, fixtures) {
   const has = (n) => !!graph.nodes[n];
   const out = has('Garage') ? 'Garage' : 'Entry';
   const legs = [
-    ['grocery', 'Garage', 'Kitchen'],
+    // Groceries go through a walk-through pantry when there is one (Chris 2026-12-02).
+    ...(viaPantry(graph) ? [['grocery', 'Garage', 'Pantry'], ['grocery', 'Pantry', 'Kitchen']] : [['grocery', 'Garage', 'Kitchen']]),
     ['gather', 'Pantry', 'Kitchen'],
     ['hot carry', 'Kitchen', 'Dining'],
     ['guest', 'Entry', has('Powder') ? 'Powder' : 'Hall Bath'],

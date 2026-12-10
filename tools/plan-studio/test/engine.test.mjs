@@ -657,6 +657,11 @@ test('morning rush: the mudroom is the family way out, not a detour; any other r
   assert.ok(ranch.walks.rush.flags.every((f) => !/crosses.*Mudroom/.test(f)), 'the mudroom alone is never flagged');
   assert.ok(ranch.walks.rush.ok, `ranch leaves through the mudroom cleanly: ${ranch.walks.rush.flags.join(' ')}`);
   // The two-story's walk-through pantry (Chris 2026-12-02) still sits on the way out, and the check says so.
+  // The two-story leaves by the back hall beside the walk-through pantry (Chris 2026-12-09), and its
+  // groceries still go garage, mudroom, pantry, kitchen.
   const two = generateOptions(createHouseModel({ template: 'two-story' }), { count: 1, tries: 60, seed: 1 }).options[0];
-  assert.ok(two.walks.rush.flags.some((f) => /crosses Pantry\.$/.test(f)));
+  assert.ok(two.walks.rush.ok, `two-story leaves cleanly by the back hall: ${two.walks.rush.flags.join(' ')}`);
+  assert.deepEqual(two.walks.meal.groceryPath, ['Garage', 'Mudroom', 'Pantry', 'Kitchen']);
+  const back = two.rooms.find((r) => r.name === 'Back Hall');
+  assert.ok(back && Math.min(back.rect.x1 - back.rect.x0, back.rect.y1 - back.rect.y0) >= 3.5, 'the back hall is at least 42 in wide');
 });

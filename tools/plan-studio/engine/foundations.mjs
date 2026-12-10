@@ -224,7 +224,7 @@ export const PRACTICES = [
     test: ({ graph, fixtures }) => {
       const w = graph?.nodes?.Garage ? shortest(graph, 'Garage', 'Kitchen') : null;
       if (!w) return null;
-      return w.crossed.includes('Mudroom') && w.crossed.every((n) => ['Mudroom', 'Laundry', 'Pantry'].includes(n)) && fixtures.some((f) => f.kind === 'bench');
+      return w.crossed.includes('Mudroom') && w.crossed.every((n) => ['Mudroom', 'Laundry', 'Pantry', 'Back Hall'].includes(n)) && fixtures.some((f) => f.kind === 'bench');
     },
   },
   {

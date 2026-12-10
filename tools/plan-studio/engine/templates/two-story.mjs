@@ -4,7 +4,8 @@
 // 2,150 sf (Census quarterly, Q3 2026 preliminary). So: a two-story, three-bedroom house with an
 // attached two-car garage, about 2,150 sf.
 //
-// Main floor: the family comes in from the garage through the mudroom to the kitchen; guests come
+// Main floor: the family comes in from the garage through the mudroom, dropping groceries in a
+// walk-through pantry on the way to the kitchen, and leaves by a back hall beside it; guests come
 // in the front door to a foyer with a coat closet and a powder room, then a short hall to the
 // great room (kitchen, dining, living across the back). A switchback stair stands behind the
 // foyer, against the front wall, so its bottom and top both open onto the halls at its back.
@@ -23,8 +24,9 @@ import { designStair } from '../stair.mjs';
 export const RANGES = {
   depth: [29, 29.5],              // house depth, both floors: deep enough for a 13.5 ft primary bedroom upstairs, shallow enough that the 8 ft main floor window heads light the great room
   hallMain: [4.25],              // main hall depth behind the foyer and stair (45 to 51 in)
-  service: [7.5],                 // mudroom and walk-through pantry column beside the garage
-  pantry: [4.5],                 // walk-through pantry between the mudroom and the kitchen
+  service: [8.5],                 // mudroom, back hall and walk-through pantry column beside the garage; 8.5 ft so a 5 ft pantry takes 16 in shelves beside its 36 in way through, next to the 42 in back hall (Chris 2026-12-09)
+  pantry: [6],                   // depth of the band behind the mudroom that holds the pantry and the back hall
+  backHall: [3.5],               // back hall width, mudroom to kitchen: 42 in (Chris 2026-12-09: the kitchen reaches the mudroom without walking through the pantry)
   powderW: [6],                  // powder and pantry column; trimmed to 6 ft, the narrowest that passed every powder room check
   powder: [6.5],                 // powder depth: 6.5 ft lets the toilet sit clear of the door and out of view; the laundry in front takes the rest of the band
   foyer: [9, 9.5],               // foyer width
@@ -39,7 +41,7 @@ export const RANGES = {
   closet: [4.5],
   primaryBath: [8.5, 9],
   garageW: [22, 23],
-  garageD: [24],                 // 24 ft deep so the garage reaches the mudroom at the front of the house
+  garageD: [26],                 // 26 ft deep so the garage wall reaches the shorter mudroom with room for a 36 in door
 };
 
 // Tatami option (Japanese layout, off by default): the sizes that put bedroom 3 and the office on
@@ -57,7 +59,7 @@ export const UPPER_ORDERS = [
   ['Hall Bath', 'Bedroom 2', 'Mech Closet'],
 ];
 
-export const circulation = ['Entry', 'Hall', 'Stair', 'Stairwell', 'Upper Hall'];
+export const circulation = ['Entry', 'Hall', 'Back Hall', 'Stair', 'Stairwell', 'Upper Hall'];
 
 export function sampleParams(rand, options = {}) {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
@@ -92,10 +94,15 @@ export function layout(params) {
   // front door). Service column: the mudroom off the garage at the front, then a walk-through pantry
   // into the kitchen. Next column: the laundry off the mudroom, and the powder room behind it
   // opening off the back hall, out of sight of the front door.
+  // Behind the mudroom the band splits (Chris 2026-12-09): the walk-through pantry against the garage
+  // wall, where groceries are dropped on the way in, and a 42 in back hall beside it, so the family
+  // leaves the kitchen for the garage without walking through the pantry.
   const x1 = xS + p.service;
   const x2 = x1 + p.powderW;
+  const xP = x1 - p.backHall;
   put('Mudroom', rect(xS, 0, x1, F - p.pantry), 0);
-  put('Pantry', rect(xS, F - p.pantry, x1, F), 0);
+  put('Pantry', rect(xS, F - p.pantry, xP, F), 0);
+  put('Back Hall', rect(xP, F - p.pantry, x1, F), 0);
   put('Laundry', rect(x1, 0, x2, F - p.powder), 0);
   put('Powder', rect(x1, F - p.powder, x2, F), 0);
   put('Entry', rect(x2, 0, s0, SD), 0);

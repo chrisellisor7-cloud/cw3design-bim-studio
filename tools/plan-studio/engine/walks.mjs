@@ -2,8 +2,18 @@
 // routines as the inspector's meal_test.py and morning_rush.py. Here the kitchen stations come from
 // the fixture layer, not from a convention, so the work triangle is the one the plan really has.
 
-import { shortest } from './graph.mjs';
+import { shortest, neighbors } from './graph.mjs';
 import { dist } from './geometry.mjs';
+
+/** True when the pantry is walk-through: it opens off a room other than the kitchen. */
+export const viaPantry = (g) => !!g.nodes.Pantry && !!g.nodes.Garage && neighbors(g, 'Pantry').some((n) => n !== 'Kitchen' && n !== 'outside');
+
+/** Two walks end to end, or null if either is missing. */
+function join(a, b) {
+  if (!a || !b) return null;
+  const path = [...a.path, ...b.path.slice(1)];
+  return { len: a.len + b.len, path, edges: [...a.edges, ...b.edges], minClear: Math.min(a.minClear, b.minClear), crossed: path.slice(1, -1) };
+}
 
 export function mealTest(g, fixtures) {
   const st = fixtures.find((f) => f.kind === 'stations');
@@ -16,7 +26,10 @@ export function mealTest(g, fixtures) {
   const carry = shortest(g, 'Kitchen', 'Dining');
   r.hotCarry = carry && st ? dist(st.range, kc) + carry.len : null;
   r.hotCarryCrosses = carry ? carry.crossed : ['no route'];
-  const grocery = shortest(g, 'Garage', 'Kitchen');
+  // A walk-through pantry (one that opens off another room as well as the kitchen) is where the
+  // groceries are dropped on the way in (Chris, 2026-12-02), so the grocery route goes through it
+  // even where a back hall is shorter.
+  const grocery = viaPantry(g) ? join(shortest(g, 'Garage', 'Pantry'), shortest(g, 'Pantry', 'Kitchen')) : shortest(g, 'Garage', 'Kitchen');
   r.grocery = grocery ? grocery.len : null;
   r.groceryPath = grocery ? grocery.path : [];
   // Guests use the powder room off the foyer when the house has one, the hall bath otherwise.
@@ -32,7 +45,7 @@ export function mealTest(g, fixtures) {
   return r;
 }
 
-const PASSAGE = new Set(['Mudroom', 'Entry', 'Hall', 'Upper Hall', 'Stair', 'Stairwell']);
+const PASSAGE = new Set(['Mudroom', 'Entry', 'Hall', 'Back Hall', 'Upper Hall', 'Stair', 'Stairwell']);
 
 export function morningRush(g) {
   const leg = (a, b) => shortest(g, a, b);
